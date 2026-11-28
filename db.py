@@ -252,7 +252,7 @@ def _seed_parts(c):
 def seed():
     with conn() as c:
         c.executescript(SCHEMA)
-        for table, col in (("employees", "pin_hash"), ("approvals", "requested_by"), ("sessions", "focus_json")):
+        for table, col in (("employees", "pin_hash"), ("approvals", "requested_by"), ("sessions", "focus_json"), ("followups", "emailed_at")):
             if col not in [r[1] for r in c.execute(f"PRAGMA table_info({table})")]:
                 c.execute(f"ALTER TABLE {table} ADD COLUMN {col} TEXT")
         _seed_parts(c)

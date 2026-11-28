@@ -19,6 +19,7 @@ from fastapi.responses import FileResponse, JSONResponse
 
 import compliance
 import db
+import notify
 import shopmonkey
 import tools
 
@@ -53,13 +54,39 @@ def mark_ready(f):
             db.ex("UPDATE followups SET due_at=?, last_result='waiting for calling window (CRTC)' WHERE id=?", retry.isoformat(), f["id"])
             return {"id": f["id"], "status": "pending"}
     db.ex("UPDATE followups SET status='ready' WHERE id=?", f["id"])
+    if not f["emailed_at"]:
+        email_shop(f)
     return {"id": f["id"], "status": "ready"}
 
 
 def run_due():
     now = db.now()
-    return [mark_ready(f) for f in db.q("SELECT * FROM followups WHERE status='pending'")
-            if datetime.fromisoformat(f["due_at"]) <= now]
+    out = [mark_ready(f) for f in db.q("SELECT * FROM followups WHERE status='pending'")
+           if datetime.fromisoformat(f["due_at"]) <= now]
+    return out
+
+
+# ---------- email chasing (VoiceOS can't receive pushed reminders) ----------
+
+def _facts(f):
+    x = db.one("""SELECT c.name customer, ap.id aid, ap.item, ap.amount_cents amt, ap.status,
+        j.estimate_cents est, j.approved_extra_cents extra, v.year, v.make, v.model
+        FROM approvals ap JOIN jobs j ON j.id=ap.job_id JOIN appointments a ON a.id=j.appointment_id
+        JOIN customers c ON c.id=a.customer_id LEFT JOIN vehicles v ON v.id=a.vehicle_id WHERE ap.id=?""", f["approval_id"])
+    x["rev"] = x["est"] + x["extra"] + x["amt"]
+    x["pct"] = round((x["rev"] - x["est"]) / x["est"] * 100) if x["est"] else 0
+    x["car"] = " ".join(str(v) for v in (x["year"], x["make"], x["model"]) if v)
+    return x
+
+
+def email_shop(f):
+    msg, data = reminder_message(f)
+    to = os.environ.get("SHOP_EMAIL")
+    r = notify.send(to, msg, f"{msg}\n\nPhone: {data.get('phone') or 'n/a'}\nDashboard: {PUBLIC_URL}/#followups\n")
+    sid = db.one("SELECT id FROM sessions WHERE channel='notify' AND caller_ref=?", f["id"])
+    sid = sid["id"] if sid else db.start_session("notify", "notify", f["id"])
+    db.log(sid, "email", {"to": to, "subject": msg, **r})
+    db.ex("UPDATE followups SET emailed_at=? WHERE id=?", db.now().isoformat(), f["id"])
 
 
 SM_SYNC = {"last_sync_at": None, "last_error": None, "imported": 0}
@@ -255,15 +282,10 @@ def reminder_message(f):
         return f"Callback: {f.get('note') or f['last_result'] or 'no details'}", {}
     data = {"customer": base["customer"], "phone": base["phone"]}
     if f["kind"] == "approval":
-        ap = db.one("SELECT * FROM approvals WHERE id=?", f["approval_id"])
-        job = db.one("SELECT estimate_cents, approved_extra_cents FROM jobs WHERE id=?", ap["job_id"])
-        est = job["estimate_cents"]
-        rev = est + job["approved_extra_cents"] + ap["amount_cents"]
-        veh = db.one("SELECT TRIM(COALESCE(v.year,'')||' '||COALESCE(v.make,'')||' '||COALESCE(v.model,'')) n FROM appointments a "
-                     "JOIN vehicles v ON v.id=a.vehicle_id WHERE a.id=?", f["appointment_id"])
-        return (f"{base['customer']} hasn't approved {ap['item']} on the {veh['n'] if veh else 'vehicle'}: {dollars(ap['amount_cents'])}, "
-                f"which takes the bill from {dollars(est)} to {dollars(rev)}, {round((rev - est) / est * 100) if est else 0}% over "
-                f"the written estimate. Call them now?"), {**data, "item": ap["item"]}
+        x = _facts(f)
+        return (f"{x['customer']} hasn't approved {x['item']} on the {x['car'] or 'vehicle'}: {dollars(x['amt'])}, "
+                f"which takes the bill from {dollars(x['est'])} to {dollars(x['rev'])}, {x['pct']}% over "
+                f"the written estimate. Call them now?"), {**data, "item": x["item"]}
     day, t = spoken_when(base["start"])
     return f"Time to call {base['customer']} to confirm {day}'s {base['service'].replace('_', ' ')} appointment at {t}.", data
 
@@ -374,7 +396,7 @@ def schedule(date: str | None = None):
 @app.get("/api/followups")
 def followups():
     return db.q("""SELECT f.id, f.kind, f.due_at, f.status, f.attempts, f.last_result, c.name customer, c.phone,
-        f.appointment_id, f.approval_id FROM followups f LEFT JOIN appointments a ON a.id=f.appointment_id
+        f.appointment_id, f.approval_id, f.emailed_at FROM followups f LEFT JOIN appointments a ON a.id=f.appointment_id
         LEFT JOIN customers c ON c.id=a.customer_id ORDER BY f.id DESC""")
 
 

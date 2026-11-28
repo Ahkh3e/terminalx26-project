@@ -760,6 +760,7 @@ function renderEvent(e){
   else if(e.kind==='message'){resBlock([L(`Message for staff: ${d.text||''}${d.callback_phone?' · call back '+d.callback_phone:''}`)])}
   else if(e.kind==='followup'){if(d.action)markNode(d.action==='snooze'?'snooze':'called');
     chip(`${d.kind||''} follow-up ${d.followup_id}${d.action?' · '+d.action:''}${d.reason?' · '+d.reason.replace(/_/g,' '):''}`);loadSched();loadFu()}
+  else if(e.kind==='email'){chip(d.status==='sent'?`Email sent to ${d.to}`:d.status==='dry_run'?'Email preview (not configured)':`Email failed: ${d.to||''}`);resBlock([L(d.subject||'')])}
   else chip(`${e.kind} ${short(d,80)}`);
 }
 function dbg(a,r){
@@ -960,7 +961,7 @@ async function loadFu(){
   $('#fu').replaceChildren(table([
     {h:'Customer',cell:f=>el('span',{},el('b',{text:f.customer||'Callback message'}),el('small',{text:f.phone||''}))},
     {h:'Kind',cell:f=>cap1(f.kind)},{h:'Due',cell:f=>dchip(f.due_at)},
-    {h:'Status',cell:f=>el('span',{},pill(f.status),f.last_result?el('small',{text:f.last_result}):null)},
+    {h:'Status',cell:f=>el('span',{},pill(f.status),f.last_result?el('small',{text:f.last_result}):null,f.emailed_at?el('small',{text:'Emailed '+dchip(f.emailed_at).textContent}):null)},
     {h:'Tries',r:1,cell:f=>String(f.attempts||0)},
     {h:'',r:1,cell:f=>['done','cancelled'].includes(f.status)?'':fuActions(f)}],list,{onRow:fuDrawer,
     empty:['Nothing to chase.','Follow-ups appear when a job needs a call.']}))}
