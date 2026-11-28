@@ -99,14 +99,14 @@ svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stro
 
 /* main */
 main{margin-left:var(--side);min-width:0;overflow-wrap:anywhere}
-.topbar{margin-left:var(--side);position:sticky;top:0;z-index:4;height:var(--top);display:flex;align-items:center;gap:1rem;padding:0 28px;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.topbar{margin-left:var(--side);position:sticky;top:0;z-index:4;height:var(--top);display:flex;align-items:center;gap:1rem;padding:0 32px;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
 .crumbs{font-size:.88rem;color:var(--mute);display:flex;gap:.5rem;align-items:center}
 .crumbs b{color:var(--ink);font-weight:500}
 .tb-r{margin-left:auto;display:flex;align-items:center;gap:.7rem}
 #clock{font-family:var(--mono);font-size:.8rem;font-variant-numeric:tabular-nums;color:var(--mute)}
 #integ{display:flex;gap:.4rem}
 #resetWrap{display:flex;gap:.4rem}
-.view{display:none;scroll-margin-top:240px;padding:22px 28px 56px}
+.view{display:none;scroll-margin-top:240px;padding:22px 32px 56px}
 .view.on{display:block;animation:rise .45s cubic-bezier(.2,.7,.2,1) both}
 @keyframes rise{from{opacity:0;transform:translateY(8px)}}
 .ph{margin-bottom:1.2rem}
@@ -216,25 +216,25 @@ details.dbg summary:hover{color:var(--ink)}
 .seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 .calscroll{max-height:calc(100vh - 260px);overflow:auto;position:relative}
 .cal-h{display:grid;position:sticky;top:0;z-index:6;background:var(--card);border-bottom:1px solid var(--line)}
-.cal-hc{padding:.5rem .7rem;border-left:1px solid var(--line);display:flex;flex-direction:column;line-height:1.25}
-.cal-hc b{font-weight:500}.cal-hc small{color:var(--mute);font-size:.74rem}
-.cal-hc.today b{color:var(--c-acc)}
+.cal-h>div:first-child{position:sticky;left:0;z-index:7;background:var(--card)}
+.cal-hc{padding:.4rem .6rem;border-left:1px solid var(--line);display:flex;align-items:baseline;gap:.4rem;line-height:1.3;font-size:13px;white-space:nowrap;overflow:hidden}
+.cal-hc b{font-weight:600}.cal-hc small{color:var(--mute);font-size:12px;overflow:hidden;text-overflow:ellipsis}
+.cal-hc.today{background:color-mix(in srgb,var(--acc) 10%,var(--card))}.cal-hc.today b{color:var(--c-acc)}
 .cal-b{display:grid;position:relative}
-.cal-g{position:relative}
+.cal-g{position:sticky;left:0;z-index:3;background:var(--card)}
 .cal-g span{position:absolute;right:8px;transform:translateY(-.55em);font-family:var(--mono);font-size:.64rem;color:var(--mute)}
 .cal-g span:first-child{transform:none}
 .cal-c{position:relative;border-left:1px solid var(--line);background:linear-gradient(var(--line) 1px,transparent 1px) 0 0/100% calc(var(--rh)*2),linear-gradient(var(--tint) 1px,transparent 1px) 0 var(--rh)/100% calc(var(--rh)*2)}
 .cal-x{position:absolute;inset:0;background:repeating-linear-gradient(135deg,var(--tint) 0 6px,transparent 6px 12px);display:flex;justify-content:center;padding-top:.7rem;font-family:var(--mono);font-size:.66rem;text-transform:uppercase;color:var(--mute)}
-.cal-off{position:absolute;left:0;right:0;background:var(--tint)}
+.cal-off{position:absolute;left:0;right:0;background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--ink) 7%,transparent) 0 1px,transparent 1px 7px)}
 .cal-lunch{position:absolute;left:0;right:0;background:repeating-linear-gradient(135deg,var(--tint) 0 5px,transparent 5px 10px);border-block:1px dashed var(--line2);font-family:var(--mono);font-size:.62rem;text-transform:uppercase;color:var(--mute);padding:.05rem .3rem;overflow:hidden}
 .cal-e{position:absolute;left:2px;top:0;bottom:0}
-.ev{position:absolute;border-radius:var(--rc);padding:.22rem .45rem;overflow:hidden;font-size:.74rem;line-height:1.25;color:var(--ev-ink);background:var(--bc,var(--c-prog));cursor:pointer;transition:transform .2s;border:1px solid rgba(0,0,0,.08)}
-.ev:hover{transform:translateY(-2px);z-index:3}
-.ev b{display:block;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ev small{display:block;opacity:.9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ev.st-scheduled{background:var(--card);color:var(--ink);border:1px solid var(--ink)}
-.ev.st-waiting_parts{--bc:var(--c-amber)}.ev.st-waiting_approval{--bc:var(--c-acc)}.ev.st-done{--bc:var(--c-ok);opacity:.75}.ev.st-picked_up{--bc:var(--c-mute);opacity:.55}
-.cal.big .ev{font-size:.98rem;padding:.4rem .7rem}.cal.big .ev b{font-size:1.1rem}
+.ev{--bc:var(--c-prog);position:absolute;border-radius:var(--rc);padding:.12rem .45rem .12rem .5rem;overflow:hidden;line-height:1.2;color:var(--ink);background:color-mix(in srgb,var(--bc) 16%,var(--card));border:1px solid color-mix(in srgb,var(--bc) 30%,transparent);border-left:3px solid var(--bc);cursor:pointer;transition:transform .2s,background .2s}
+.ev:hover{transform:translateY(-2px);z-index:3;background:color-mix(in srgb,var(--bc) 24%,var(--card))}
+.ev b{display:block;font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ev small{display:block;font-size:12px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ev.st-scheduled{--bc:var(--mute)}.ev.st-waiting_parts{--bc:var(--c-amber)}.ev.st-waiting_approval{--bc:var(--c-acc)}.ev.st-done{--bc:var(--c-ok);opacity:.85}.ev.st-picked_up{--bc:var(--c-mute);opacity:.6}
+.cal.big .ev b{font-size:14px}.cal.big .ev small{font-size:13px}
 .cal-m{position:absolute;right:2px;transform:translateY(-50%);z-index:4;font-family:var(--mono);font-size:.62rem;padding:0 .4rem;min-height:20px;border-radius:999px;border:1px solid var(--c-acc);background:color-mix(in srgb,var(--c-acc) 14%,var(--card));color:var(--c-acc);cursor:pointer}
 .cal-now{position:absolute;left:0;right:0;height:2px;background:var(--c-red);z-index:5;pointer-events:none}
 .cal-now::before{content:"";position:absolute;left:-4px;top:-3px;width:8px;height:8px;border-radius:50%;background:var(--c-red)}
@@ -245,13 +245,13 @@ details.dbg summary:hover{color:var(--ink)}
 .trk{position:relative;height:8px;background:var(--surface);border-radius:999px;overflow:hidden}.trk i{position:absolute;top:0;bottom:0;background:var(--ink);border-radius:999px}
 /* tech views */
 .techv{font-size:1.08rem}
-.myday{display:flex;flex-direction:column;gap:14px;max-width:880px}
+.myday{display:flex;flex-direction:column;gap:14px}
 .nowc .cb{display:flex;flex-direction:column;gap:.5rem}
-.nowc h2{font-size:2.2rem;letter-spacing:-.045em;line-height:1.1}
-.nowc .sub2{font-size:1.2rem;color:var(--mute)}
-.nowc .big2{font-size:1.25rem;font-weight:500}
-.nowc ul{margin:.2rem 0 0;padding:0}.nowc li{list-style:none;padding:.2rem 0;font-size:1.1rem}.nowc li::before{content:"– ";color:var(--mute)}
-.waitline{font-size:1.15rem;padding:.6rem .8rem;border-radius:var(--rc);background:color-mix(in srgb,var(--c-acc) 12%,transparent);border:1px solid color-mix(in srgb,var(--c-acc) 40%,transparent)}
+.nowc h2{font-size:28px;letter-spacing:-.04em;line-height:1.15}
+.nowc .sub2{font-size:15px;color:var(--mute)}
+.nowc .big2{font-size:15px;font-weight:500}.nowc .overdue{color:var(--c-amber)}.nowc .cb>div{font-size:15px}
+.nowc ul{margin:.2rem 0 0;padding:0}.nowc li{list-style:none;padding:.15rem 0;font-size:15px}.nowc li::before{content:"– ";color:var(--mute)}
+.waitline{font-size:15px!important;padding:.5rem .8rem;border-radius:var(--rc);background:color-mix(in srgb,var(--c-acc) 12%,transparent);border:1px solid color-mix(in srgb,var(--c-acc) 40%,transparent)}
 .uprow{display:flex;gap:.8rem;align-items:center;padding:.8rem 1rem;border-bottom:1px solid var(--line);font-size:1.1rem}
 .uprow:last-child{border-bottom:0}.uprow b{font-weight:500}.uprow small{color:var(--mute);display:block;font-size:.88rem}
 .aprow{display:flex;gap:.8rem;align-items:center;justify-content:space-between;padding:.9rem 1rem;border-bottom:1px solid var(--line);font-size:1.12rem;line-height:1.35}
@@ -599,6 +599,8 @@ function show(){
   $('#side').classList.remove('open');$('#menuBtn').setAttribute('aria-expanded','false');$('#menuBtn').textContent='menu';
   window.scrollTo(0,0);
   if(v==='now'){const w=$('#txw');w.scrollTop=w.scrollHeight}
+  for(const id of ['#cal','#myCal'])$(id)._did=false;
+  delete sig.bd;delete sig.md;if(me)loadSched();
 }
 const go=v=>{if(location.hash==='#'+v)show();else location.hash='#'+v};
 addEventListener('hashchange',()=>{if(me)show()});
@@ -832,6 +834,11 @@ const dlab=(ds,o)=>utc(ds).toLocaleDateString('en-US',{timeZone:'UTC',...o});
 const toH=t=>{const [h,m]=String(t).split(':');return +h+(+m||0)/60};
 const nowH=()=>{const p=new Intl.DateTimeFormat('en-US',{timeZone:TZ(),hour:'numeric',minute:'numeric',hour12:false}).formatToParts(new Date());const g=t=>+p.find(x=>x.type===t).value;return (g('hour')%24)+g('minute')/60};
 const G0=8,G1=18.5;
+const rhFor=sc=>{if(!sc.offsetParent)return 28;const top=sc.getBoundingClientRect().top+scrollY;return Math.max(28,Math.min(40,Math.floor((innerHeight-top-24-44)/21)))};
+const fitCal=sc=>{if(!sc.offsetParent)return;sc.style.maxHeight=Math.max(300,innerHeight-(sc.getBoundingClientRect().top+scrollY)-24)+'px'};
+function autoScroll(sc,rh,cols,hasToday){if(sc._did||!sc.offsetParent)return;sc._did=1;const ev=cols.flatMap(c=>c.events.map(e=>e.a)),nh=nowH();
+  const t=hasToday&&nh>=G0&&nh<=G1?nh-0.5:ev.length?Math.min(...ev)-0.25:G0;sc.scrollTop=Math.max(0,(t-G0)*2*rh)}
+addEventListener('resize',()=>{if(!me)return;clearTimeout(window._rz);window._rz=setTimeout(()=>{delete sig.bd;delete sig.md;loadSched()},150)});
 function hoursOf(ds){
   if(rules&&(rules.holidays||[]).includes(ds))return {closed:'Holiday'};
   const h=rules&&rules.hours?rules.hours[DK[dowOf(ds)]]:[ '08:00','18:00'];
@@ -851,7 +858,7 @@ function lanes(evs){
   flush();return out}
 const evOf=r=>({a:Math.max(G0,hf(r.start)),z:Math.min(G1,hf(r.end)),r,st:r.status||r.appt_status||'scheduled'});
 function calendar({cols,rh=28,big}){
-  const rows=(G1-G0)*2,H=rows*rh,n=cols.length,cw=n>5?110:n>2?130:200,y=h=>(h-G0)*2*rh;
+  const rows=(G1-G0)*2,H=rows*rh,n=cols.length,cw=n>5?100:n>2?120:200,y=h=>(h-G0)*2*rh;
   const tpl=`56px repeat(${n},minmax(${cw}px,1fr))`;
   const gut=el('div',{class:'cal-g'});for(let h=8;h<=18;h++)gut.append(el('span',{style:`top:${y(h)}px`,text:h+':00'}));
   const colEl=c=>{
@@ -861,10 +868,12 @@ function calendar({cols,rh=28,big}){
     else if(c.open){if(c.open[0]>G0)col.append(el('div',{class:'cal-off',style:`top:0;height:${y(c.open[0])}px`}));if(c.open[1]<G1)col.append(el('div',{class:'cal-off',style:`top:${y(c.open[1])}px;bottom:0`}))}
     (c.lunch||[]).forEach(([a,z])=>col.append(el('div',{class:'cal-lunch',style:`top:${y(a)}px;height:${y(z)-y(a)}px`,text:'Lunch'})));
     const mk=c.marks||[],ev=el('div',{class:'cal-e',style:`right:${mk.length?48:2}px`});
-    lanes(c.events).forEach(e=>{const h=Math.max(y(e.z)-y(e.a)-2,20),r=e.r;
-      ev.append(el('div',{class:'ev st-'+e.st,style:`top:${y(e.a)}px;height:${h}px;left:${e.lane/e.lanes*100}%;width:calc(${100/e.lanes}% - 2px)`,title:`${r.customer||''} · ${r.concern||''}`,tabindex:'0',onclick:()=>jobDrawer(r),onkeydown:k=>{if(k.key==='Enter')jobDrawer(r)}},
-        el('b',{text:`${r.vehicle||'Vehicle'}${big&&r.plate?' · '+r.plate:''}`}),el('small',{text:`${hm(r.start)}${big?' – '+hm(r.end):''} · ${cap1((r.service||'').replace(/_/g,' '))}`}),
-        r.status==='waiting_parts'&&h>40?el('small',{text:'Waiting on parts'+(partsEta(r.job_id)?' · ETA '+partsEta(r.job_id):'')}):(h>58?el('small',{text:[c.tech?null:first(r.technician),'bay '+r.bay].filter(Boolean).join(' · ')}):null)))});
+    lanes(c.events).forEach(e=>{const h=Math.max(y(e.z)-y(e.a)-2,32),r=e.r,pe=r.status==='waiting_parts'?partsEta(r.job_id):'';
+      const meta=[hm(r.start),cap1((r.service||'').replace(/_/g,' ')),'bay '+r.bay,r.status==='waiting_parts'?'parts'+(pe?' ETA '+pe:''):null].filter(Boolean).join(' · ');
+      ev.append(el('div',{class:'ev st-'+e.st,style:`top:${y(e.a)}px;height:${h}px;left:${e.lane/e.lanes*100}%;width:calc(${100/e.lanes}% - 2px)`,
+        title:[`${r.vehicle||'Vehicle'}${r.plate?' · '+r.plate:''}`,`${hm(r.start)} – ${hm(r.end)} · ${cap1((r.service||'').replace(/_/g,' '))}`,r.customer,[r.technician,'bay '+r.bay].filter(Boolean).join(' · '),r.concern,String(r.status||'').replace(/_/g,' ')].filter(Boolean).join('\n'),
+        tabindex:'0',onclick:()=>jobDrawer(r),onkeydown:k=>{if(k.key==='Enter')jobDrawer(r)}},
+        el('b',{text:`${r.vehicle||'Vehicle'}${big&&r.plate?' · '+r.plate:''}`}),el('small',{text:meta})))});
     col.append(ev);
     mk.forEach(m=>col.append(el('button',{class:'cal-m',style:`top:${y(m.h)}px`,title:`Follow-up due ${m.label}: ${m.f.customer||'callback'}`,'aria-label':`Follow-up due ${m.label}`,onclick:()=>fuDrawer(m.f)},m.label)));
     if(c.today){const nh=nowH();if(nh>=G0&&nh<=G1)col.append(el('div',{class:'cal-now',style:`top:${y(nh)}px`}))}
@@ -875,7 +884,7 @@ function calendar({cols,rh=28,big}){
 const marksFor=ds=>fuRows.filter(f=>f.due_at&&String(f.due_at).slice(0,10)===ds&&!['done','cancelled'].includes(f.status)).map(f=>({h:hf(f.due_at),f,label:String(f.due_at).slice(11,16)})).filter(m=>m.h>=G0&&m.h<=G1);
 function schedCols(by){
   const lunch=rules&&rules.lunch?[[toH(rules.lunch[0]),toH(rules.lunch[1])]]:[];
-  if(cal.mode==='week')return schedDays().map(ds=>({label:dlab(ds,{weekday:'short'}),sub:dlab(ds,{month:'short',day:'numeric'}),today:ds===today(),...hoursOf(ds),events:(by[ds]||[]).map(evOf),marks:marksFor(ds)}));
+  if(cal.mode==='week')return schedDays().map(ds=>({label:dlab(ds,{weekday:'short',day:'numeric'}).replace(/^(\d+)\s+(\w+)$/,'$2 $1').replace(/^(\w+),\s*(\d+)$/,'$1 $2'),today:ds===today(),...hoursOf(ds),events:(by[ds]||[]).map(evOf),marks:marksFor(ds)}));
   const ds=schedDays()[0],rows=by[ds]||[],hr=hoursOf(ds),sub=dlab(ds,{month:'short',day:'numeric'});let cols;
   if(cal.by==='techs'){
     const names=[...new Set([...teamList.filter(t=>t.role==='technician').map(t=>t.name),...rows.map(r=>r.technician).filter(Boolean)])];
@@ -908,12 +917,12 @@ async function loadSched(){
   todayRaw=by[today()]||[];todayRows=me.role==='technician'?todayRaw.filter(r=>r.technician===me.name):todayRaw;
   setCnt('schedule',todayRaw.length);kpis();
   if(me.role==='technician'){myBy=by;renderMyDay();return}
-  const days=schedDays(),sg=JSON.stringify([days.map(d=>by[d]),fuRows.map(f=>f.due_at+f.status),partsOrders.map(o=>o.id+o.status+o.eta),cal,Math.floor(nowH()*60),teamList.length]);
+  const days=schedDays(),sc0=$('#cal'),rh=rhFor(sc0),sg=JSON.stringify([rh,days.map(d=>by[d]),fuRows.map(f=>f.due_at+f.status),partsOrders.map(o=>o.id+o.status+o.eta),cal,Math.floor(nowH()*60),teamList.length]);
   if(sg===sig.bd)return;sig.bd=sg;
-  const sc=$('#cal'),top=sc.scrollTop,first1=!sc.firstChild;
+  const sc=sc0,top=sc.scrollTop,cols=schedCols(by);
   barDraw.sched();
-  sc.replaceChildren(calendar({cols:schedCols(by)}));
-  if(first1&&days.includes(today())){const nh=nowH();sc.scrollTop=Math.max(0,(nh-G0-1)*2*28)}else sc.scrollTop=top;
+  sc.replaceChildren(calendar({cols,rh}));fitCal(sc);
+  if(sc._did)sc.scrollTop=top;else autoScroll(sc,rh,cols,days.includes(today()));
   const rows=days.flatMap(d=>by[d]||[]).sort((a,b)=>toMs(a.start)-toMs(b.start)),had=Object.keys(boardPrev).length;
   $('#jobsN').textContent=rows.length+' job'+(rows.length===1?'':'s');
   const tr=rows.map(j=>({...j,__flash:had&&boardPrev[j.appointment_id]!==j.status+'|'+j.start+'|'+j.bay}));
@@ -1055,7 +1064,7 @@ function myDay(m){myJobs=(m&&m.jobs_today)||[];setCnt('myday',myJobs.length);ren
 const mins=ms=>{const m=Math.max(0,Math.round(ms/60000)),h=Math.floor(m/60);return h?`${h} h ${m%60} min`:`${m} min`};
 function renderMyDay(){
   const now=Date.now(),rows=[...todayRows].sort((a,b)=>toMs(a.start)-toMs(b.start));
-  const sg=JSON.stringify([mcal,myBy,rows,myJobs,partsOrders.map(o=>o.id+o.status+o.eta),apRows.map(a=>a.id+a.status),Math.floor(now/60000)]);if(sg===sig.md)return;sig.md=sg;
+  const rh0=rhFor($('#myCal')),sg=JSON.stringify([rh0,mcal,myBy,rows,myJobs,partsOrders.map(o=>o.id+o.status+o.eta),apRows.map(a=>a.id+a.status),Math.floor(now/60000)]);if(sg===sig.md)return;sig.md=sg;
   const live=r=>r.status!=='done',busy=rows.find(r=>['in_progress','waiting_approval','waiting_parts'].includes(r.status)),cur=busy||rows.find(r=>live(r)&&toMs(r.start)<=now&&now<toMs(r.end)),nxt=rows.find(r=>live(r)&&toMs(r.start)>now),f=cur||nxt;
   let card;
   if(f){const mj=myJobs.find(j=>j.job_id===f.job_id)||{},tt=toMs(f.start)>now?`Starts ${hm(f.start)} · in ${mins(toMs(f.start)-now)}`:now<toMs(f.end)?`Ends ${hm(f.end)} · ${mins(toMs(f.end)-now)} left`:`Was due out at ${hm(f.end)} · ${mins(now-toMs(f.end))} over`;
@@ -1063,7 +1072,7 @@ function renderMyDay(){
       el('div',{class:'htop'},el('span',{class:'pill',style:'--c:var(--c-acc)'},el('i'),cur?'Right now':'Up next'),pill(f.status||f.appt_status),f.status==='waiting_parts'?el('span',{class:'pill',style:'--c:var(--c-amber)'},el('i'),'Waiting on parts'+(partsEta(f.job_id)?' · ETA '+partsEta(f.job_id):'')):null,el('span',{class:'chip',text:`Bay ${f.bay}`})),
       el('h2',{text:`${f.vehicle||'Vehicle'}${f.plate?' · '+f.plate:''}`}),
       el('div',{class:'sub2',text:`${cap1((f.service||'').replace(/_/g,' '))} for ${f.customer||'the customer'}`}),
-      el('div',{class:'big2',text:tt}),
+      el('div',{class:'big2'+(toMs(f.start)<=now&&now>=toMs(f.end)?' overdue':''),text:tt}),
       f.concern?el('div',{text:`What the customer said: "${f.concern}"`}):null,
       (mj.pending_approvals||[]).map(p=>{const a=apRows.find(x=>x.id===p.id);return el('div',{class:'waitline',text:`Waiting on ${f.customer||'the customer'} to approve ${p.item}, ${money(p.amount_cents)}${a?` (${a.pct_over}% over the estimate${a.pct_over>10?", over Ontario's 10% cap":''})`:''}. Do not start it yet.`})}),
       partsOrders.filter(o=>o.job_id===f.job_id).map(o=>el('div',{class:'big2',text:`Part ${o.status==='received'?'in':'ordered'}: ${[o.brand,o.name].filter(Boolean).join(' ')}${o.status!=='received'&&o.eta?' · arrives '+etaLabel(o.eta):''}`})),
@@ -1071,11 +1080,11 @@ function renderMyDay(){
   else card=el('div',{class:'card nowc'},el('div',{class:'emptyc'},el('b',{text:rows.length?"You're all caught up.":'Nothing booked for you today.'}),rows.length?'Every job on your list is done.':'Jobs assigned to you show up here.'));
   $('#nowcard').replaceChildren(card);
   const lunch=rules&&rules.lunch?[[toH(rules.lunch[0]),toH(rules.lunch[1])]]:[],days=daysOf(mcal),mine=d=>(myBy[d]||[]).filter(r=>r.technician===me.name);
-  const cols=mcal.mode==='week'?days.map(ds=>({label:dlab(ds,{weekday:'short'}),sub:dlab(ds,{month:'short',day:'numeric'}),today:ds===today(),...hoursOf(ds),events:mine(ds).map(evOf)})):
+  const cols=mcal.mode==='week'?days.map(ds=>({label:dlab(ds,{weekday:'short',day:'numeric'}).replace(/^(\d+)\s+(\w+)$/,'$2 $1').replace(/^(\w+),\s*(\d+)$/,'$1 $2'),today:ds===today(),...hoursOf(ds),events:mine(ds).map(evOf)})):
     days.map(ds=>{const hr=hoursOf(ds);return {label:me.name,sub:dlab(ds,{month:'short',day:'numeric'}),today:ds===today(),tech:1,...hr,lunch:hr.closed?[]:lunch,events:mine(ds).map(evOf)}});
   const sc=$('#myCal'),top=sc.scrollTop;
-  sc.replaceChildren(calendar({big:mcal.mode==='day',rh:mcal.mode==='day'?46:34,cols}));
-  sc.scrollTop=top;
+  sc.replaceChildren(calendar({big:mcal.mode==='day',rh:rhFor(sc),cols}));fitCal(sc);
+  if(sc._did)sc.scrollTop=top;else autoScroll(sc,rhFor(sc),cols,days.includes(today()));
   const up=rows.filter(r=>live(r)&&r!==f&&toMs(r.end)>now);
   $('#upnext').replaceChildren(...(up.length?up.map(r=>el('div',{class:'uprow',onclick:()=>jobDrawer(r)},el('span',{class:'chip dchip',text:hm(r.start)}),el('span',{},el('b',{text:r.vehicle||'Vehicle'}),el('small',{text:`Bay ${r.bay} · ${cap1((r.service||'').replace(/_/g,' '))}`})))):[el('div',{class:'emptyc',text:'Nothing else today.'})]))}
 
