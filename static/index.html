@@ -25,10 +25,10 @@
   --shadow:0 0 0 1px rgba(238,238,235,.02);--ev-ink:#1c1d1f;
 }}
 *,*::before,*::after{box-sizing:border-box}
-html,body{height:100%;margin:0}
+html,body{height:100%;margin:0;width:100%;max-width:100%;overflow:clip}
 html{font-size:clamp(0.8125rem,.55vw + 0.5rem,1.0625rem);-webkit-text-size-adjust:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:400 .95rem/1.5 var(--sans);letter-spacing:-.011em;overflow:hidden}
-.app{display:grid;grid-template-columns:var(--side) minmax(0,1fr);height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 .95rem/1.5 var(--sans);letter-spacing:-.011em}
+.app{display:grid;grid-template-columns:var(--side) minmax(0,1fr);height:100%;width:100%;max-width:100%;overflow:clip}
 .col{display:grid;grid-template-rows:auto minmax(0,1fr);min-width:0;min-height:0}
 button,input,textarea,select{font:inherit;color:inherit;letter-spacing:inherit}
 a{color:inherit;text-decoration:none}
@@ -337,7 +337,7 @@ textarea{width:100%;font-family:var(--mono);font-size:.78rem;background:var(--bg
 
 @container app (max-width:68rem){#now.on{display:block;overflow:auto}.nowgrid{display:block}.nowleft{overflow:visible}.nowleft>*{margin-bottom:var(--s3)}.conv{height:min(70vh,40rem)}}
 @media (max-width:900px){
-  html,body{height:auto;overflow:auto}
+  html,body{height:auto;overflow-x:clip;overflow-y:auto}
   .app{display:block;height:auto}.col{display:block}main{display:block}.view.on{overflow:visible}
   #side{position:sticky;top:0;height:auto;width:auto;flex-direction:column;padding:.4rem 1rem;border-right:0;border-bottom:1px solid var(--line)}
   .sb-top{min-height:3rem}
@@ -588,8 +588,8 @@ let lastFocus=null;
 function openDrawer(title,sub,...nodes){
   lastFocus=document.activeElement;
   $('#dTitle').textContent=title;$('#dSub').textContent=sub||'';$('#dBody').replaceChildren(...nodes);
-  $('#drawer').inert=false;$('#drawer').classList.add('open');$('#drawer').setAttribute('aria-hidden','false');$('#dClose').focus()}
-function closeDrawer(){$('#drawer').inert=true;$('#drawer').classList.remove('open');$('#drawer').setAttribute('aria-hidden','true');if(lastFocus)lastFocus.focus()}
+  $('#drawer').inert=false;$('#drawer').classList.add('open');$('#drawer').setAttribute('aria-hidden','false');$('#dClose').focus({preventScroll:true})}
+function closeDrawer(){$('#drawer').inert=true;$('#drawer').classList.remove('open');$('#drawer').setAttribute('aria-hidden','true');if(lastFocus)lastFocus.focus({preventScroll:true})}
 $('#dClose').onclick=closeDrawer;$('#scrim').onclick=closeDrawer;
 const dl=pairs=>el('dl',{class:'dl'},pairs.filter(p=>p[1]!=null&&p[1]!=='').map(([k,v])=>el('div',{},el('dt',{text:k}),el('dd',{},v))));
 
@@ -667,7 +667,7 @@ function renderRules(){
 const msgFlash=(m,t,bad)=>{m.hidden=false;m.textContent=t;m.className='chip'+(bad?' red':'')};
 $('#rulesSave').onclick=async()=>{const m=$('#rulesMsg');let j;try{j=JSON.parse($('#rulesTa').value)}catch(e){msgFlash(m,'Invalid JSON: '+e.message,1);return}
   try{await api('/api/rules',json('PUT',j));msgFlash(m,'Saved');rules=j;renderRules();loadRules()}catch(e){msgFlash(m,'Save failed: '+e.message,1)}};
-$('#subnav').onclick=e=>{const a=e.target.closest('a');if(!a)return;e.preventDefault();document.querySelectorAll('#subnav a').forEach(x=>x.classList.toggle('on',x===a));$(a.getAttribute('href')).scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth',block:'start'})};
+$('#subnav').onclick=e=>{const a=e.target.closest('a');if(!a)return;e.preventDefault();document.querySelectorAll('#subnav a').forEach(x=>x.classList.toggle('on',x===a));$(a.getAttribute('href')).scrollIntoView({inline:'nearest',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth',block:'start'})};
 
 /* reset: two-step, no dialogs */
 function resetUI(step){const w=$('#resetWrap');w.replaceChildren();
