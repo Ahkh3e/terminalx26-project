@@ -232,6 +232,48 @@ Chrysler|Pacifica|2017|2023|1
 Jeep|Cherokee|2014|2018|1
 BMW|328i|2012|2015|1
 Mercedes-Benz|Sprinter|2014|2023|1""".split("\n")]
+MODEL_SPECS = """Civic|215/55R16|A|51R|26/16
+CR-V|235/60R18|B|51R|26/17
+Odyssey|235/65R17|B|24F|26/16
+Corolla|205/55R16|A|35|26/16
+RAV4|225/65R17|B|35|26/16
+Camry|215/55R17|B|24F|26/18
+Highlander|245/60R18|B|24F|26/18
+Sienna|235/60R17|B|24F|26/18
+Tacoma|265/70R16|C|27F|22/20
+Prius|195/65R15|A|35|26/16
+F-150|265/65R18|D|65|22/22
+Escape|225/60R17|C|96R|26/16
+Fusion|235/50R17|C|96R|26/20
+Transit|235/65R16|D|65|24/24
+Silverado 1500|265/65R18|D|78|22/22
+Equinox|235/65R17|B|47|26/17
+Malibu|235/55R17|B|47|26/18
+1500|275/55R20|D|27F|22/22
+Elantra|205/55R16|A|47|26/16
+Tucson|235/60R18|B|124R|26/16
+Sonata|225/55R17|B|124R|26/18
+Ioniq 5|235/55R19|-|H5|26/16
+Sportage|235/60R18|B|124R|26/16
+Forte|205/55R16|A|47|26/16
+Mazda3|205/60R16|A|51R|26/16
+CX-5|225/55R19|B|51R|26/17
+Rogue|225/65R17|B|35|26/16
+Sentra|205/60R16|A|35|26/16
+Altima|215/55R17|B|35|26/18
+Outback|225/60R17|C|35|26/16
+Forester|225/60R17|C|35|26/17
+Impreza|205/55R16|C|35|26/16
+Jetta|205/55R16|E|H5|24/19
+Golf|225/45R17|E|H5|24/19
+Tiguan|235/55R17|E|H6|26/18
+Model 3|235/45R18|-|H5|26/16
+Model Y|255/45R19|-|H5|26/16
+Grand Caravan|225/65R17|B|34|26/17
+Pacifica|235/65R17|B|H6|26/16
+Cherokee|225/65R17|B|H6|26/16
+328i|225/50R17|E|H6|24/19
+Sprinter|235/65R16|D|H7|24/24"""  # model|tire size|plug type|12V group|wiper sizes (EVs have no plugs)
 EV = {"Model 3", "Model Y", "Ioniq 5"}
 SIZES = {"Civic": "215/55R16", "Corolla": "205/55R16", "RAV4": "225/65R17", "CR-V": "235/60R18", "F-150": "265/65R18", "Silverado 1500": "265/65R18",
          "1500": "275/55R20", "Escape": "225/60R17", "Rogue": "225/65R17", "Elantra": "205/55R16", "Tucson": "235/60R18", "Mazda3": "205/60R16",
@@ -252,7 +294,7 @@ CATS = {"front brake pads": (["Akebono", "Bosch", "Brembo", "ACDelco", "Raybesto
         "spark plugs (set)": (["NGK", "Denso", "Bosch"], 52, "SP"),
         "ignition coil": (["Denso", "NGK", "Bosch", "OEM"], 68, "IC"),
         "wiper blades": (["Bosch", "Michelin"], 36, "WB"),
-        "battery": (["Bosch", "OEM", "Interstate"], 185, "BT"),
+        "12V battery": (["Bosch", "Interstate", "OEM"], 185, "BT"),
         "serpentine belt": (["Gates", "Bosch"], 42, "SB"),
         "O2 sensor": (["Denso", "Bosch", "NGK"], 95, "OS"),
         "ABS wheel speed sensor": (["Bosch", "ACDelco", "Denso"], 78, "AS"),
@@ -262,10 +304,7 @@ CATS = {"front brake pads": (["Akebono", "Bosch", "Brembo", "ACDelco", "Raybesto
         "headlight bulb (pair)": (["Bosch", "Osram"], 28, "HB"),
         "winter tires (set of 4)": (["Michelin", "Bridgestone", "Nokian", "Continental"], 880, "WT"),
         "all-season tires (set of 4)": (["Michelin", "Continental", "Bridgestone"], 760, "AT")}
-ROT = ["front brake rotors (pair)", "cabin air filter", "spark plugs (set)", "wiper blades", "battery", "front strut assembly", "O2 sensor",
-       "engine air filter", "serpentine belt", "ABS wheel speed sensor", "TPMS sensor", "sway bar link", "rear brake pads", "ignition coil",
-       "brake caliper", "engine oil (5 qt)", "headlight bulb (pair)", "all-season tires (set of 4)", "brake fluid (1 L)", "transmission fluid (4 L)"]
-ICE_ONLY = {"spark plugs (set)", "ignition coil", "O2 sensor", "serpentine belt", "engine air filter", "engine oil (5 qt)", "transmission fluid (4 L)"}
+ICE_ONLY = {"oil filter", "spark plugs (set)", "ignition coil", "O2 sensor", "serpentine belt", "engine air filter", "engine oil (5 qt)", "transmission fluid (4 L)"}
 LINES = {"Michelin": "X-Ice Snow", "Bridgestone": "Blizzak WS90", "Nokian": "Hakkapeliitta R5", "Continental": "VikingContact 7"}
 FIRST = """Aarav Adaeze Ahmed Alejandra Amelia Andrei Anika Arjun Aylin Benjamin Bilal Camila Dmitri Elias Emeka Esther Farah Gabriel Grace Hamza Hiro Imani
 Isabelle Jasmine Jun Kavya Kwame Layla Leila Lucas Mateo Mei Mohammed Nadia Naveen Noah Olumide Parisa Rahul Ravi Rohan Sana Selin Shreya Thanh Theo
@@ -365,25 +404,38 @@ def _seed_parts(c):
     have = {(f["make"], f["model"], *f["years"], cat) for *_, cat, fits, _p, _s, _st, _e in PARTS for f in
             [{"make": x.split("|")[0], "model": x.split("|")[1], "years": [int(x.split("|")[2]), int(x.split("|")[3])]} for x in fits]}
     used, rng = {p[0] for p in PARTS}, random.Random(11)
-    for i, (mk, md, y0, y1, _) in enumerate(GROUPS):
-        ev = md in EV
-        cats = ["front brake pads", "cabin air filter" if ev else "oil filter", ROT[i % len(ROT)]] + (["winter tires (set of 4)"] if i % 3 == 0 else []) + ([ROT[(i + 7) % len(ROT)]] if i % 2 == 0 else [])
-        for cat in cats:
-            if (mk, md, int(y0), int(y1), cat) in have or (ev and cat in ICE_ONLY):
-                continue
-            brands, base, code = CATS[cat]
-            brand = rng.choice(brands)
-            brand = OEM.get(mk, "Wix") if brand == "OEM" else brand
-            tire = "tires" in cat
-            line = f"{LINES.get(brand, 'CrossClimate2')} {SIZES.get(md, '225/60R17')}" if tire else rng.choice(["Premium", "OE Replacement", "Pro Series", "Ceramic"])
-            pn = f"{brand[:3].upper()}-{code}{mk[:2].upper()}{md.replace(' ', '')[:4].upper()}{y0[2:]}"
-            pn += "" if pn not in used else f"-{i}"
-            used.add(pn)
-            stocked = rng.random() > 0.25
-            c.execute("INSERT INTO parts(part_number, brand, name, category, fits_json, price_cents, supplier, stock, eta_days) VALUES(?,?,?,?,?,?,?,?,?)",
-                      (pn, brand, line, cat, json.dumps([{"make": mk, "model": md, "years": [int(y0), int(y1)]}]), round(base * rng.uniform(0.85, 1.6)) * 100,
-                       rng.choice(["Lakeshore Tire", "Eglinton Tire & Brake"] if tire else ["Metro Auto Supply", "Northside Parts Depot", "Parkdale Auto Parts", "Harbourfront Parts Co."]),
-                       rng.randint(1, 12) if stocked else 0, 0 if stocked else rng.randint(1, 4)))
+    by_make, spec = {}, {m: dict(zip(("tire", "plug", "batt", "wiper"), v)) for m, *v in (l.split("|") for l in MODEL_SPECS.split("\n"))}
+    for mk, md, y0, y1, _ in GROUPS:
+        by_make.setdefault(mk, []).append((mk, md, int(y0), int(y1)))
+
+    def add(cat, brand, name, groups, price):
+        fits = [{"make": g[0], "model": g[1], "years": [g[2], g[3]]} for g in groups
+                if (*g, cat) not in have and not (g[1] in EV and cat in ICE_ONLY)]
+        if not fits:
+            return
+        pn = f"{brand[:3].upper()}-{CATS[cat][2]}{len(used):03d}"
+        used.add(pn)
+        tire, stocked = "tires" in cat, rng.random() > 0.25
+        c.execute("INSERT INTO parts(part_number, brand, name, category, fits_json, price_cents, supplier, stock, eta_days) VALUES(?,?,?,?,?,?,?,?,?)",
+                  (pn, brand, name, cat, json.dumps(fits), round(price * rng.uniform(0.9, 1.15)) * 100,
+                   rng.choice(["Lakeshore Tire", "Eglinton Tire & Brake"] if tire else ["Metro Auto Supply", "Northside Parts Depot", "Parkdale Auto Parts", "Harbourfront Parts Co."]),
+                   rng.randint(1, 12) if stocked else 0, 0 if stocked else rng.randint(1, 4)))
+
+    for mk, groups in by_make.items():  # one family per make: brakes, filters, suspension and sensors
+        for cat in ("front brake pads", "rear brake pads", "front brake rotors (pair)", "oil filter", "engine air filter", "cabin air filter",
+                    "front strut assembly", "O2 sensor", "TPMS sensor", "serpentine belt"):
+            brands = CATS[cat][0]
+            for brand in (brands[:2] if "brake" in cat else brands[:1]):
+                add(cat, OEM.get(mk, "Wix") if brand == "OEM" else brand, rng.choice(["Premium", "OE Replacement", "Pro Series"]), groups, CATS[cat][1] * rng.uniform(0.9, 1.5))
+    for key, cats in (("tire", ("winter tires (set of 4)", "all-season tires (set of 4)")), ("plug", ("spark plugs (set)",)),
+                      ("batt", ("12V battery",)), ("wiper", ("wiper blades",))):
+        for val in sorted({v[key] for v in spec.values()} - {"-"}):
+            groups = [g for gs in by_make.values() for g in gs if spec.get(g[1], {}).get(key) == val]
+            for cat in cats:
+                for brand in rng.sample(CATS[cat][0], min(2, len(CATS[cat][0]))):
+                    base = CATS[cat][1] + (int(val.split("R")[1][:2]) - 16) * 70 if key == "tire" else CATS[cat][1]
+                    line = {"tire": f"{LINES.get(brand, 'CrossClimate2')} {val}", "plug": f"Iridium {val}", "batt": f"Group {val}", "wiper": f"{val} in"}[key]
+                    add(cat, brand, line, groups, base)
 
 def seed():
     with conn() as c:

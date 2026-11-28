@@ -11,6 +11,8 @@ import shopmonkey
 TOOLS = {}
 CONTINUES = {"update_job_status", "add_note", "request_customer_approval", "record_approval", "update_appointment", "set_estimate", "get_job_status",
              "lookup_parts", "order_part", "parts_status"}
+READ_ONLY = {"lookup_parts", "parts_status", "get_job_status", "decode_vin", "check_recalls", "search_notes", "shop_schedule", "tech_jobs",
+             "check_availability", "find_customer", "list_followups"}  # only writes on someone else's job get the "That's Marco's job" prefix
 CONT = " When the user is still talking about the same job ('mark it done', 'add a note to that', 'she approved it'), leave the vehicle, name and ids out."
 JOB_STATUSES = ["scheduled", "in_progress", "waiting_parts", "waiting_approval", "done", "picked_up", "cancelled"]
 
@@ -42,7 +44,7 @@ def call(name, args, ctx):
         result.setdefault("say", result["error"])
     else:
         _remember(ctx.get("session_id"), result, args or {})
-    if ctx.get("_other") and isinstance(result.get("say"), str):
+    if ctx.get("_other") and isinstance(result.get("say"), str) and name not in READ_ONLY:
         result["say"] = ctx.pop("_other") + result["say"]
     db.log(ctx.get("session_id"), "tool", {"name": name, "node": t and t["node"], "args": args, "result": result})
     return result
@@ -844,6 +846,17 @@ def _day_word(days):
     return d.date().isoformat(), _when(d)[len(_clock(d)) + 1:]
 
 
+def _find_parts(v, phrase):
+    """Parts that fit v and match a spoken phrase ('snow tires', 'brakes' = front pads, 'plugs'), in stock first then cheapest."""
+    w = {("winter" if x == "snow" else x) for x in (x.rstrip("s") for x in re.findall(r"[a-z0-9]+", phrase.lower()) if len(x) > 2 and x not in STOP)}
+    if "brake" in w and not w & {"pad", "rotor", "caliper", "fluid", "shoe"}:
+        w.add("pad")
+    if "pad" in w and "rear" not in w:
+        w.add("front")
+    found = [p for p in db.q("SELECT * FROM parts") if _fits(p, v) and all(x in f"{p['brand']} {p['name']} {p['category']} {p['part_number']}".lower() for x in w)]
+    return sorted(found, key=lambda p: (p["stock"] <= 0, p["price_cents"]))
+
+
 def _part_target(a, ctx):
     """(vehicle, job or None): the job words / session focus, else any vehicle in the shop by words."""
     try:
@@ -880,9 +893,7 @@ _PART_DESC = ("Demo catalog: part numbers, prices and suppliers are illustrative
       {"part": {"type": "string", "description": "e.g. front pads, oil filter, coil pack"}, "vehicle": S, "customer_name": S, "job_id": D}, ["part"])
 def lookup_parts(a, ctx):
     v, j = _part_target(a, ctx)
-    words = [w.rstrip("s") for w in re.findall(r"[a-z0-9]+", a["part"].lower()) if len(w) > 2 and w not in STOP]
-    found = [p for p in db.q("SELECT * FROM parts") if _fits(p, v) and all(w in f"{p['brand']} {p['name']} {p['category']} {p['part_number']}".lower() for w in words)]
-    found.sort(key=lambda p: (p["stock"] <= 0, p["price_cents"]))
+    found = _find_parts(v, a["part"])
     shown = [_part_view(p) for p in found[:3]]
     car = f"{v['year']} {v['model']}"
     heading = a["part"].strip().capitalize()
@@ -1314,6 +1325,15 @@ if __name__ == "__main__":
     call("lookup_parts", {"part": "front pads", "vehicle": "Civic"}, dctx)
     assert call("order_part", {"choice": "the Akebono"}, dctx)["in_stock"] is True
     assert "Bosch" in call("parts_status", {}, dctx)["say"] and len(call("parts_status", {"vehicle": "Civic"}, dctx)["orders"]) == 2
+    ev = {"Model 3", "Model Y", "Ioniq 5"}
+    for v in db.q("SELECT * FROM vehicles"):
+        for ph in ("front pads", "rear pads", "front rotors", "cabin filter", "wipers", "battery", "winter tires", "all-season tires") + \
+                  (() if v["model"] in ev else ("oil filter", "air filter", "spark plugs")):
+            assert _find_parts(v, ph), (v["year"], v["make"], v["model"], ph)
+    rav = db.one("SELECT * FROM vehicles WHERE model='RAV4' AND year=2019")
+    assert all(_find_parts(rav, ph) for ph in ("snow tires", "brakes", "battery", "wipers", "plugs", "filters"))
+    assert all("front" in p["category"] and "pads" in p["category"] for p in _find_parts(rav, "brakes"))
+    assert "Marco" not in call("lookup_parts", {"part": "winter tires", "vehicle": "CZGW 019"}, tctx)["say"]
     for v in random.Random(3).sample(db.q("SELECT * FROM vehicles"), 10):
         got = call("lookup_parts", {"part": "brake pads", "vehicle": v["plate"]}, ctx)
         assert got.get("parts") and all(_fits(db.one("SELECT * FROM parts WHERE id=?", p["part_id"]), v) for p in got["parts"]), (v, got)
