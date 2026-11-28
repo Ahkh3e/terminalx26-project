@@ -2,6 +2,7 @@ import hashlib
 import hmac
 import json
 import os
+import random
 import sqlite3
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -171,26 +172,139 @@ CONCERNS = {"oil_change": ["Oil change", "Oil change, 8k km", "Oil and filter, s
             "tires": ["Winter tire swap", "Tire rotation, uneven wear", "Slow leak in rear tire"],
             "diagnostic": ["Check engine light on", "Rough idle", "Warning light and hesitation"],
             "safety": ["Safety certificate for sale", "Safety certificate"]}
-# (days from this week's Monday, start, service, plate, tech D/P/M, bay); bays: Dave 1, Marco 2, Priya 3
-WEEK = [
-    (0, "08:00", "brakes", "BKTM 218", "D", 1), (0, "10:30", "safety", "CFLR 774", "D", 1), (0, "10:00", "oil_change", "BNDV 361", "M", 2),
-    (0, "13:00", "tires", "CGHP 092", "M", 2), (0, "13:00", "oil_change", "BZRF 835", "D", 1),
-    (1, "08:00", "oil_change", "CMJT 127", "D", 1), (1, "09:00", "diagnostic", "CDSK 413", "P", 3), (1, "10:00", "brakes", "BLGZ 970", "M", 2),
-    (1, "13:00", "brakes", "BWCT 304", "D", 1), (1, "13:30", "diagnostic", "BXNH 462", "P", 3),
-    (2, "08:00", "safety", "BRFD 197", "D", 1), (2, "09:00", "diagnostic", "CJVL 538", "P", 3), (2, "10:30", "tires", "CZGW 019", "M", 2),
-    (2, "13:00", "brakes", "BYTS 725", "M", 2), (2, "14:00", "oil_change", "BTHN 802", "D", 1),
-    (3, "08:00", "brakes", "CLRX 245", "D", 1), (3, "10:00", "diagnostic", "CNYD 591", "P", 3), (3, "10:30", "oil_change", "BVQJ 148", "M", 2),
-    (3, "13:00", "tires", "CPSF 733", "D", 1), (3, "14:00", "tires", "CMJT 127", "M", 2),
-    (4, "08:00", "oil_change", "CWXN 540", "D", 1), (4, "09:30", "safety", "CYPB 286", "D", 1), (4, "10:00", "diagnostic", "BZRF 835", "P", 3),
-    (4, "12:30", "brakes", "CDSK 413", "M", 2), (4, "14:00", "diagnostic", "CFLR 774", "P", 3),
-    (5, "09:00", "diagnostic", "BHVQ 659", "P", 3), (5, "10:30", "oil_change", "CKQM 851", "P", 1), (5, "12:30", "tires", "CNYD 591", "P", 2),
-    (7, "13:00", "tires", "BRFD 197", "M", 2), (7, "14:00", "oil_change", "BYTS 725", "D", 1),
-    (8, "08:00", "brakes", "CGHP 092", "D", 1), (9, "13:00", "brakes", "CLRX 245", "M", 2),
-    (10, "10:00", "diagnostic", "BWCT 304", "P", 3), (12, "09:30", "diagnostic", "CYPB 286", "P", 3),
-]
-PAST_NOTES = {(0, "BKTM 218"): "RAV4 front pads at 2 mm, rotors in spec. Replaced front pads, resurfaced rotors. $360.",
-              (1, "BWCT 304"): "Jetta rear caliper slide seized. Freed and greased it, new rear pads. $410.",
-              (3, "CLRX 245"): "Impreza front pads and rotors replaced. Advised brake fluid flush next visit."}
+# make|model|from|to|weight: the shop's customer fleet and the span of years each parts platform covers
+GROUPS = [g.split("|") for g in """Honda|Civic|2012|2015|2
+Honda|Civic|2016|2021|5
+Honda|Civic|2022|2024|2
+Honda|CR-V|2012|2016|2
+Honda|CR-V|2017|2022|4
+Honda|Odyssey|2011|2017|1
+Honda|Odyssey|2018|2024|1
+Toyota|Corolla|2009|2013|1
+Toyota|Corolla|2014|2019|3
+Toyota|Corolla|2020|2024|3
+Toyota|RAV4|2013|2018|3
+Toyota|RAV4|2019|2023|4
+Toyota|Camry|2012|2017|2
+Toyota|Camry|2018|2024|2
+Toyota|Highlander|2014|2019|2
+Toyota|Sienna|2011|2020|2
+Toyota|Tacoma|2016|2023|2
+Toyota|Prius|2010|2015|1
+Ford|F-150|2009|2014|2
+Ford|F-150|2015|2023|5
+Ford|Escape|2013|2016|2
+Ford|Escape|2017|2022|3
+Ford|Fusion|2013|2020|1
+Ford|Transit|2015|2023|1
+Chevrolet|Silverado 1500|2007|2013|1
+Chevrolet|Silverado 1500|2014|2018|2
+Chevrolet|Silverado 1500|2019|2024|2
+Chevrolet|Equinox|2018|2023|2
+Chevrolet|Malibu|2016|2022|1
+Ram|1500|2013|2018|2
+Ram|1500|2019|2024|2
+Hyundai|Elantra|2017|2020|2
+Hyundai|Elantra|2021|2023|2
+Hyundai|Tucson|2016|2021|2
+Hyundai|Tucson|2022|2024|2
+Hyundai|Sonata|2020|2023|1
+Hyundai|Ioniq 5|2022|2024|1
+Kia|Sportage|2017|2022|2
+Kia|Forte|2014|2023|1
+Mazda|Mazda3|2014|2018|2
+Mazda|Mazda3|2019|2024|2
+Mazda|CX-5|2017|2023|2
+Nissan|Rogue|2014|2020|3
+Nissan|Rogue|2021|2024|2
+Nissan|Sentra|2020|2024|1
+Nissan|Altima|2013|2018|1
+Subaru|Outback|2015|2019|2
+Subaru|Forester|2014|2018|1
+Subaru|Impreza|2017|2023|1
+Volkswagen|Jetta|2011|2018|2
+Volkswagen|Golf|2015|2021|1
+Volkswagen|Tiguan|2018|2024|1
+Tesla|Model 3|2017|2023|2
+Tesla|Model Y|2020|2024|2
+Dodge|Grand Caravan|2011|2020|2
+Chrysler|Pacifica|2017|2023|1
+Jeep|Cherokee|2014|2018|1
+BMW|328i|2012|2015|1
+Mercedes-Benz|Sprinter|2014|2023|1""".split("\n")]
+EV = {"Model 3", "Model Y", "Ioniq 5"}
+SIZES = {"Civic": "215/55R16", "Corolla": "205/55R16", "RAV4": "225/65R17", "CR-V": "235/60R18", "F-150": "265/65R18", "Silverado 1500": "265/65R18",
+         "1500": "275/55R20", "Escape": "225/60R17", "Rogue": "225/65R17", "Elantra": "205/55R16", "Tucson": "235/60R18", "Mazda3": "205/60R16",
+         "CX-5": "225/55R19", "Model 3": "235/45R18", "Model Y": "255/45R19", "Ioniq 5": "235/55R19", "Outback": "225/60R17", "Jetta": "205/55R16",
+         "Sienna": "235/60R17", "Odyssey": "235/65R17", "Grand Caravan": "225/65R17", "Sprinter": "235/65R16C"}
+OEM = {"Ford": "Motorcraft", "Chevrolet": "ACDelco", "Ram": "Mopar", "Dodge": "Mopar", "Jeep": "Mopar", "Chrysler": "Mopar"}
+# category -> (brands, base dollars, code); "OEM" means the maker's own brand
+CATS = {"front brake pads": (["Akebono", "Bosch", "Brembo", "ACDelco", "Raybestos"], 62, "FP"),
+        "front brake rotors (pair)": (["Brembo", "Bosch", "Raybestos"], 135, "FR"),
+        "rear brake pads": (["Akebono", "Bosch", "Raybestos"], 48, "RP"),
+        "brake caliper": (["Brembo", "ACDelco"], 165, "BC"),
+        "oil filter": (["Fram", "Wix", "Bosch", "OEM"], 11, "OF"),
+        "cabin air filter": (["Fram", "Bosch", "Wix"], 24, "CF"),
+        "engine air filter": (["Fram", "Wix", "Bosch", "OEM"], 28, "AF"),
+        "engine oil (5 qt)": (["Castrol", "OEM", "Mobil"], 42, "EO"),
+        "transmission fluid (4 L)": (["OEM", "Castrol"], 48, "TF"),
+        "brake fluid (1 L)": (["Bosch", "OEM"], 16, "BF"),
+        "spark plugs (set)": (["NGK", "Denso", "Bosch"], 52, "SP"),
+        "ignition coil": (["Denso", "NGK", "Bosch", "OEM"], 68, "IC"),
+        "wiper blades": (["Bosch", "Michelin"], 36, "WB"),
+        "battery": (["Bosch", "OEM", "Interstate"], 185, "BT"),
+        "serpentine belt": (["Gates", "Bosch"], 42, "SB"),
+        "O2 sensor": (["Denso", "Bosch", "NGK"], 95, "OS"),
+        "ABS wheel speed sensor": (["Bosch", "ACDelco", "Denso"], 78, "AS"),
+        "TPMS sensor": (["Bosch", "ACDelco", "Continental"], 58, "TS"),
+        "front strut assembly": (["Monroe", "KYB", "Moog"], 185, "ST"),
+        "sway bar link": (["Moog", "Monroe"], 34, "SL"),
+        "headlight bulb (pair)": (["Bosch", "Osram"], 28, "HB"),
+        "winter tires (set of 4)": (["Michelin", "Bridgestone", "Nokian", "Continental"], 880, "WT"),
+        "all-season tires (set of 4)": (["Michelin", "Continental", "Bridgestone"], 760, "AT")}
+ROT = ["front brake rotors (pair)", "cabin air filter", "spark plugs (set)", "wiper blades", "battery", "front strut assembly", "O2 sensor",
+       "engine air filter", "serpentine belt", "ABS wheel speed sensor", "TPMS sensor", "sway bar link", "rear brake pads", "ignition coil",
+       "brake caliper", "engine oil (5 qt)", "headlight bulb (pair)", "all-season tires (set of 4)", "brake fluid (1 L)", "transmission fluid (4 L)"]
+ICE_ONLY = {"spark plugs (set)", "ignition coil", "O2 sensor", "serpentine belt", "engine air filter", "engine oil (5 qt)", "transmission fluid (4 L)"}
+LINES = {"Michelin": "X-Ice Snow", "Bridgestone": "Blizzak WS90", "Nokian": "Hakkapeliitta R5", "Continental": "VikingContact 7"}
+FIRST = """Aarav Adaeze Ahmed Alejandra Amelia Andrei Anika Arjun Aylin Benjamin Bilal Camila Dmitri Elias Emeka Esther Farah Gabriel Grace Hamza Hiro Imani
+Isabelle Jasmine Jun Kavya Kwame Layla Leila Lucas Mateo Mei Mohammed Nadia Naveen Noah Olumide Parisa Rahul Ravi Rohan Sana Selin Shreya Thanh Theo
+Tomasz Valentina Vikram Yasmin Yusuf Zainab Zoe Anita Brian Cheryl Dwayne Fiona Greg Hassan Ines""".split()
+LAST = """Abdi Bakshi Bouchard Campbell Chowdhury Costa Dang Dhillon Edwards Fernandes Gagnon Gill Grewal Hassan Ibrahim Ivanov Jovanovic Kaur Khan Kim
+Kowalczyk Leung MacDonald Mahmoud Mehta Morin Nguyen Novak Okoye Osei Papadakis Pereira Pham Rahimi Reyes Rodrigues Sandhu Santos Sharma Silva Singh
+Sokolov Tran Wong Yilmaz Zhou Thompson Tremblay Brown Wilson Roy""".split()
+AVOID = ("maria", "zara", "quinn", "wren", "jordan", "sam", "marco", "dave", "priya", "alex", "test", "lopez", "lena", "pat ")
+NOTES = {
+    "brakes": ["{v} front pads at {mm} mm, rotors {rot}. Replaced pads and {act}, bled the system. ${p}.",
+               "{v} grinding from the rear. Rear pads metal on metal and a seized caliper slide. Freed and greased it, new rear pads. ${p}.",
+               "{v} soft pedal. Weeping rear wheel cylinder, replaced it and flushed the brake fluid. ${p}.",
+               "{v} pulsing under braking, front rotor runout {mm}0 microns. Resurfaced the rotors and fitted new pads. ${p}.",
+               "{v} ABS light on. Front wheel speed sensor failed, replaced it and cleaned the tone ring. ${p}."],
+    "diagnostic": ["{code} on the {v}. {cause}. {fix}, cleared the code and road tested. ${p}.",
+                   "{v} check engine light. {code}: {cause}. {fix}. Verified no pending codes after two drive cycles. ${p}."],
+    "oil_change": ["{v} oil and filter, {qt} qt {w}. Tire pressures set to {psi} psi. ${p}.",
+                   "{v} oil change. Rear pads at {mm} mm, advised the customer. Cabin filter dirty, offered a replacement. ${p}.",
+                   "{v} oil change and rotation. Serpentine belt showing cracks, quoted a replacement. ${p}."],
+    "tires": ["{v} winter tire swap. Old tread {mm}/32, TPMS relearn done, torqued to {tq} ft-lb. ${p}.",
+              "{v} slow leak in the {side} rear. Nail in the tread, plugged and rebalanced. ${p}.",
+              "{v} tire rotation and balance. Uneven wear on the inner edges, alignment check recommended. ${p}."],
+    "safety": ["{v} safety inspection passed. Replaced a headlight bulb and wiper blades. ${p}.",
+               "{v} safety inspection failed on corroded brake lines. Replaced the lines, passed on recheck. ${p}.",
+               "{v} safety inspection: front lower ball joint worn past spec. Replaced it and the certificate was issued. ${p}."]}
+CODES = [("P0420", "Catalyst efficiency below threshold, downstream O2 reading flat", "Replaced the downstream O2 sensor"),
+         ("P0171", "System too lean, cracked intake hose", "Replaced the hose and reset fuel trims"),
+         ("P0455", "Large EVAP leak, gas cap seal cracked", "New gas cap"),
+         ("P0300", "Random misfire, plugs worn past gap spec", "Replaced the spark plugs"),
+         ("P0128", "Thermostat stuck open", "Replaced the thermostat and topped up coolant"),
+         ("P0442", "Small EVAP leak at the purge valve", "Replaced the purge valve"),
+         ("P0507", "High idle, dirty throttle body", "Cleaned the throttle body and relearned idle"),
+         ("P2096", "Post-catalyst fuel trim lean", "Replaced the upstream O2 sensor"),
+         ("U0100", "Lost comms with the ECM, loose battery ground", "Cleaned and tightened the ground strap")]
+SPECIALS = [("diagnostic", "BPMA 643", "waiting_approval", "BMW 328i coolant leak at the water pump. Needs pump and thermostat."),
+            ("brakes", "BHVQ 659", "done", "Outback front pads and rotors done, ready for pickup."),
+            ("oil_change", "CAEK 376", "done", None),
+            ("diagnostic", "CPSF 733", "waiting_parts", "Sentra MAF sensor failed. Parts ETA: tomorrow afternoon, sensor on order.")]
+
 
 
 
@@ -248,6 +362,28 @@ def _seed_parts(c):
         fl = [{"make": f.split("|")[0], "model": f.split("|")[1], "years": [int(f.split("|")[2]), int(f.split("|")[3])]} for f in fits]
         c.execute("INSERT INTO parts(part_number, brand, name, category, fits_json, price_cents, supplier, stock, eta_days) VALUES(?,?,?,?,?,?,?,?,?)",
                   (pn, brand, name, cat, json.dumps(fl), price * 100, sup, stock, eta))
+    have = {(f["make"], f["model"], *f["years"], cat) for *_, cat, fits, _p, _s, _st, _e in PARTS for f in
+            [{"make": x.split("|")[0], "model": x.split("|")[1], "years": [int(x.split("|")[2]), int(x.split("|")[3])]} for x in fits]}
+    used, rng = {p[0] for p in PARTS}, random.Random(11)
+    for i, (mk, md, y0, y1, _) in enumerate(GROUPS):
+        ev = md in EV
+        cats = ["front brake pads", "cabin air filter" if ev else "oil filter", ROT[i % len(ROT)]] + (["winter tires (set of 4)"] if i % 3 == 0 else []) + ([ROT[(i + 7) % len(ROT)]] if i % 2 == 0 else [])
+        for cat in cats:
+            if (mk, md, int(y0), int(y1), cat) in have or (ev and cat in ICE_ONLY):
+                continue
+            brands, base, code = CATS[cat]
+            brand = rng.choice(brands)
+            brand = OEM.get(mk, "Wix") if brand == "OEM" else brand
+            tire = "tires" in cat
+            line = f"{LINES.get(brand, 'CrossClimate2')} {SIZES.get(md, '225/60R17')}" if tire else rng.choice(["Premium", "OE Replacement", "Pro Series", "Ceramic"])
+            pn = f"{brand[:3].upper()}-{code}{mk[:2].upper()}{md.replace(' ', '')[:4].upper()}{y0[2:]}"
+            pn += "" if pn not in used else f"-{i}"
+            used.add(pn)
+            stocked = rng.random() > 0.25
+            c.execute("INSERT INTO parts(part_number, brand, name, category, fits_json, price_cents, supplier, stock, eta_days) VALUES(?,?,?,?,?,?,?,?,?)",
+                      (pn, brand, line, cat, json.dumps([{"make": mk, "model": md, "years": [int(y0), int(y1)]}]), round(base * rng.uniform(0.85, 1.6)) * 100,
+                       rng.choice(["Lakeshore Tire", "Eglinton Tire & Brake"] if tire else ["Metro Auto Supply", "Northside Parts Depot", "Parkdale Auto Parts", "Harbourfront Parts Co."]),
+                       rng.randint(1, 12) if stocked else 0, 0 if stocked else rng.randint(1, 4)))
 
 def seed():
     with conn() as c:
@@ -321,52 +457,136 @@ def seed():
         ex("INSERT INTO notes(job_id, author, text, created_at) VALUES(?,?,?,?)", job, "Dave Moreau" if emp_id == dave else "Priya Nair",
            note, start.isoformat())
 
-    # a working week around today: customers, vehicles, history, today's extras, and what's stuck on parts/approval
-    owners, ids = {}, {"D": dave, "P": priya, "M": marco}
+    # the shop's fleet: hand-picked customers first (the tests and demo lean on them), then generated ones
+    import tools  # lazy: tools imports db; the schedule below is built with the same _free rules the tools enforce
+    rng, owners, ids = random.Random(7), {}, {"D": dave, "P": priya, "M": marco}
     for i, (name, phone, cars) in enumerate(CUSTOMERS):
-        cid = ex("INSERT INTO customers(name, phone, consent_calls, consent_at, consent_source) VALUES(?,?,?,?,?)",
-                 name, phone, int(i % 7 != 3), ts, "seed")
+        cid = ex("INSERT INTO customers(name, phone, email, consent_calls, consent_at, consent_source) VALUES(?,?,?,?,?,?)",
+                 name, phone, f"{name.lower().replace(' ', '.').replace(chr(39), '')}@example.com" if i % 10 < 7 else None, int(i % 7 != 3), ts, "seed")
         for y, mk, md, plate in cars:
             owners[plate] = (cid, veh(cid, y, mk, md, plate, None))
-    today = now().replace(hour=0, minute=0, second=0)
-    closed = lambda d: d.weekday() == 6 or d.date().isoformat() in rules()["holidays"]
+    plates, names, phones = set(owners) | {"CBXR 412", "BNTK 908", "BXKM 553", "CTWL 207", "BRPH 381"}, set(), 0
+    weights = [int(g[4]) for g in GROUPS]
+    for n in range(57):
+        while True:
+            name = f"{rng.choice(FIRST)} {rng.choice(LAST)}"
+            if name not in names and not any(w in name.lower() for w in AVOID):
+                break
+        names.add(name)
+        phones += 1
+        email = f"{name.lower().replace(' ', '.')}@example.com" if rng.random() < 0.7 else None
+        cid = ex("INSERT INTO customers(name, phone, email, consent_calls, consent_at, consent_source) VALUES(?,?,?,?,?,?)",
+                 name, f"+1{rng.choice(['416', '647', '437'])}555{400 + phones:04d}", email, int(rng.random() < 0.8), ts, "seed")
+        for _ in range(1 + (n % 3 == 0 and n < 69)):
+            mk, md, y0, y1, _w = rng.choices(GROUPS, weights)[0]
+            year = rng.randint(int(y0), int(y1))
+            while md == "Escape" and year == 2014:
+                year = rng.randint(int(y0), int(y1))
+            while (plate := "".join(rng.choice("BCDFGHJKLMNPRSTVWXZ") for _ in range(4)) + f" {rng.randint(100, 999)}") in plates:
+                pass
+            plates.add(plate)
+            owners[plate] = (cid, veh(cid, year, mk, md, plate, None))
+    pool = q("SELECT id, customer_id, model FROM vehicles WHERE customer_id>2 AND plate NOT IN ('CYPB 286', 'CKQM 851', 'CZGW 019')")
+
+    # the schedule: two weeks back, today, two weeks ahead, placed with the live scheduling rules
+    r, today = rules(), now().replace(hour=0, minute=0, second=0)
+    closed = lambda d: d.weekday() == 6 or d.date().isoformat() in r["holidays"]
     prev = today - timedelta(days=1)
     while closed(prev):
         prev -= timedelta(days=1)
-    mondays = today - timedelta(days=today.weekday())
-    n = 0
+    reserve = today + timedelta(days=(7 - today.weekday()) % 7 or 7)  # next Monday morning stays open for the demo
+    emps = q("SELECT * FROM employees WHERE role='technician'")
+    mem = q("SELECT id, start, end, bay, employee_id, status FROM appointments WHERE start>=?", (today - timedelta(days=15)).isoformat())
+    names_by_id = {dave: "Dave Moreau", priya: "Priya Nair", marco: "Marco Silva"}
+    rows, n = [], 0
 
-    def book(d, hm, svc, plate, tech, bay, status=None, note=None):
+    def add(d, hm, svc, cid, vid, tech, bay, status, note=None):
         nonlocal n
         n += 1
-        cid, vid = owners[plate]
         start = d.replace(hour=int(hm[:2]), minute=int(hm[3:]))
-        end = start + timedelta(minutes=rules()["services"][svc]["minutes"])
-        past = d < today
+        end = start + timedelta(minutes=r["services"][svc]["minutes"])
         appt = ex("INSERT INTO appointments(customer_id, vehicle_id, service, concern, start, end, bay, employee_id, status) "
-                  "VALUES(?,?,?,?,?,?,?,?,?)", cid, vid, svc, CONCERNS[svc][n % len(CONCERNS[svc])], start.isoformat(),
-                  end.isoformat(), bay, ids[tech], "completed" if past else "booked")
-        job = ex("INSERT INTO jobs(appointment_id, employee_id, status, estimate_cents) VALUES(?,?,?,?)",
-                 appt, ids[tech], status or ("picked_up" if past else "scheduled"), EST[svc] + 1000 * (n % 3))
+                  "VALUES(?,?,?,?,?,?,?,?,?)", cid, vid, svc, CONCERNS[svc][n % len(CONCERNS[svc])], start.isoformat(), end.isoformat(), bay, tech,
+                  "cancelled" if status == "cancelled" else "completed" if status in ("done", "picked_up") else "booked")
+        job = ex("INSERT INTO jobs(appointment_id, employee_id, status, estimate_cents) VALUES(?,?,?,?)", appt, tech, status,
+                 round(EST[svc] * rng.uniform(0.75, 1.35) / 500) * 500)
+        mem.append({"id": appt, "start": start.isoformat(), "end": end.isoformat(), "bay": bay, "employee_id": tech, "status": "booked"})
         if note:
-            ex("INSERT INTO notes(job_id, author, text, created_at) VALUES(?,?,?,?)", job,
-               {"D": "Dave Moreau", "P": "Priya Nair", "M": "Marco Silva"}[tech], note, start.isoformat())
+            ex("INSERT INTO notes(job_id, author, text, created_at) VALUES(?,?,?,?)", job, names_by_id[tech], note, start.isoformat())
         return job
 
-    for off, hm, svc, plate, tech, bay in WEEK:
-        d = mondays + timedelta(days=off)
-        if closed(d) or d in (today, prev):
+    def place(d, svc, pool_emps):
+        s_ = r["services"][svc]
+        hours, dur = r["hours"][tools.WEEKDAYS[d.weekday()]], timedelta(minutes=s_["minutes"])
+        times = [tools._hm(d, hours[0]) + timedelta(minutes=30 * i) for i in range(int(((int(hours[1][:2]) - int(hours[0][:2])) * 2)))]
+        rng.shuffle(times)
+        for t in times:
+            if t + dur <= tools._hm(d, hours[1]) and not (d.date() == reserve.date() and t.hour < 12):
+                hit = tools._free(t, t + dur, s_["skill"], appts=mem, emps=pool_emps, cfg=r)
+                if hit:
+                    return t, hit
+        return None
+
+    def note_for(svc, vid):
+        v = one("SELECT * FROM vehicles WHERE id=?", vid)
+        code, cause, fix = rng.choice(CODES)
+        return rng.choice(NOTES[svc]).format(
+            v=f"{v['year']} {v['model']}", mm=rng.randint(2, 9), rot=rng.choice(["warped", "grooved", "within spec", "scored"]), act=rng.choice(["rotors", "hardware"]),
+            code=code, cause=cause, fix=fix, qt=rng.choice([4, 5, 6]), w=rng.choice(["0W-20", "5W-30", "5W-20"]), psi=rng.choice([32, 35, 36]),
+            tq=rng.choice([80, 90, 100]), side=rng.choice(["left", "right"]), p=round(EST[svc] * rng.uniform(0.7, 1.3) / 100 / 5) * 5)
+
+    # today's fixed extras (Dave's day stays Civic, F-150, Sonata)
+    for hm, svc, plate, tech, bay, st in [("09:30", "diagnostic", "CYPB 286", "P", 3, "in_progress"), ("12:30", "tires", "CKQM 851", "D", 1, "scheduled"),
+                                          ("13:00", "tires", "CZGW 019", "M", 2, "scheduled")]:
+        add(today, hm, svc, *owners[plate], ids[tech], bay, st)
+    # the previous open day's stuck jobs, for other customers
+    for svc, plate, st, note in SPECIALS:
+        d = prev
+        while not (got := place(d, svc, emps)):
+            d -= timedelta(days=1)
+            while closed(d):
+                d -= timedelta(days=1)
+        job = add(d, got[0].strftime("%H:%M"), svc, *owners[plate], got[1][1]["id"], got[1][0], st, note)
+        if st == "waiting_approval":
+            ex("INSERT INTO approvals(job_id, item, amount_cents, created_at, requested_by) VALUES(?,?,?,?,?)", job, "water pump and thermostat", 78000, ts, "Priya")
+    # everyone else, day by day
+    avoid_today = {"Civic", "F-150", "Tucson", "Sonata", "Escape", "Prius"}
+    for off in range(-14, 15):
+        d = today + timedelta(days=off)
+        if closed(d):
             continue
-        book(d, hm, svc, plate, tech, bay, note=PAST_NOTES.get((off, plate)) if d < today else None)
-    book(prev, "09:00", "brakes", "BHVQ 659", "D", 1, "done", "Outback front pads and rotors done, ready for pickup.")
-    book(prev, "12:30", "oil_change", "CAEK 376", "D", 1, "done")
-    book(prev, "09:00", "diagnostic", "CPSF 733", "P", 3, "waiting_parts",
-         "Sentra MAF sensor failed. Parts ETA: tomorrow afternoon, sensor on order.")
-    bmw = book(prev, "10:30", "diagnostic", "BPMA 643", "P", 3, "waiting_approval", "BMW 328i coolant leak at the water pump. Needs pump and thermostat.")
-    ex("INSERT INTO approvals(job_id, item, amount_cents, created_at) VALUES(?,?,?,?)", bmw, "water pump and thermostat", 78000, ts)
-    book(today, "09:30", "diagnostic", "CYPB 286", "P", 3, "in_progress")
-    book(today, "12:30", "tires", "CKQM 851", "D", 1)
-    book(today, "13:00", "tires", "CZGW 019", "M", 2)
+        busy_v, today_pool = set(), [e for e in emps if e["id"] != dave]
+        for _ in range(rng.randint(5, 8) if off == 0 else rng.randint(8, 14)):
+            svc = rng.choices(list(EST), [30, 20, 20, 20, 10])[0]
+            cand = [v for v in pool if v["id"] not in busy_v and not (off == 0 and v["model"] in avoid_today)]
+            v = rng.choice(cand)
+            got = place(d, svc, today_pool if off == 0 else emps)
+            if not got:
+                continue
+            busy_v.add(v["id"])
+            t, (bay, tech) = got
+            end = t + timedelta(minutes=r["services"][svc]["minutes"])
+            st = ("cancelled" if rng.random() < 0.04 else "picked_up" if d < prev else rng.choice(["picked_up", "done"]) if d == prev
+                  else ("done" if end <= now() else "in_progress" if t <= now() else "scheduled") if off == 0 else "scheduled")
+            rows.append((add(d, t.strftime("%H:%M"), svc, v["customer_id"], v["id"], tech["id"], bay, st,
+                             note_for(svc, v["id"]) if off < 0 and rng.random() < 0.5 and st != "cancelled" else None), d, svc, v, tech["id"], st))
+    # a few jobs stuck on parts or on a customer's approval (never Jordan's)
+    live = [x for x in rows if x[5] not in ("cancelled",) and prev - timedelta(days=2) <= x[1] <= today and x[2] in ("brakes", "diagnostic", "tires")]
+    rng.shuffle(live)
+    allparts = q("SELECT * FROM parts")
+    for job, d, svc, v, tech, _st in live[:5]:
+        veh_row = one("SELECT * FROM vehicles WHERE id=?", v["id"])
+        fit = [p for p in allparts if tools._fits(p, veh_row)]
+        if fit:
+            p = rng.choice(fit)
+            eta = (today + timedelta(days=max(p["eta_days"], 1))).date().isoformat()
+            ex("UPDATE jobs SET status='waiting_parts' WHERE id=?", job)
+            ex("INSERT INTO parts_orders(job_id, part_id, qty, status, eta, ordered_by, created_at) VALUES(?,?,?,?,?,?,?)", job, p["id"], 1, "ordered", eta, names_by_id[tech].split()[0], ts)
+            ex("INSERT INTO notes(job_id, author, text, created_at) VALUES(?,?,?,?)", job, names_by_id[tech], f"Parts ETA: {p['brand']} {p['category']}, here {eta}.", ts)
+    for job, d, svc, v, tech, _st in live[5:8]:
+        ex("UPDATE jobs SET status='waiting_approval' WHERE id=?", job)
+        ex("INSERT INTO approvals(job_id, item, amount_cents, created_at, requested_by) VALUES(?,?,?,?,?)", job,
+           rng.choice(["rear brake pads and rotors", "front struts", "serpentine belt and tensioner", "control arm bushings"]), rng.randint(2, 9) * 10000, ts, names_by_id[tech].split()[0])
 
 
 def reset():

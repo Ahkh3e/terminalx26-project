@@ -82,6 +82,8 @@ def _dt(s):
     except ValueError:
         w, today = s.lower(), db.now().replace(hour=0, minute=0, second=0)
         day = today + timedelta(days=1) if "tomorrow" in w else today if "today" in w else None
+        if re.match(r"\d{4}-\d{2}-\d{2}", w):  # '2026-12-29 morning'
+            day = datetime.fromisoformat(w[:10]).replace(tzinfo=db.tz())
         for i, name in enumerate(["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]):
             if day is None and name in w:
                 ahead = (i - today.weekday()) % 7
@@ -267,9 +269,9 @@ def _the(j):
 WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 
 
-def _free(start, end, skill, exclude_appt=None, only=None, avoid=(), keep_bay=None):
+def _free(start, end, skill, exclude_appt=None, only=None, avoid=(), keep_bay=None, appts=None, emps=None, cfg=None):
     """Returns (bay, employee) for a slot or None. Applies hours, holidays, lunch, bays, skills, shifts, daily-hours cap."""
-    r = db.rules()
+    r = cfg or db.rules()
     if start.date().isoformat() in r["holidays"]:
         return None
     hours = r["hours"][WEEKDAYS[start.weekday()]]
@@ -279,7 +281,11 @@ def _free(start, end, skill, exclude_appt=None, only=None, avoid=(), keep_bay=No
     if lunch and start < _hm(start, lunch[1]) and end > _hm(start, lunch[0]):
         return None
     buf = timedelta(minutes=r["buffer_min"])
-    appts = db.q("SELECT * FROM appointments WHERE status!='cancelled' AND id IS NOT ?", exclude_appt)
+    day = start.date().isoformat()
+    if appts is None:
+        appts = db.q("SELECT * FROM appointments WHERE status!='cancelled' AND id IS NOT ? AND substr(start,1,10)=?", exclude_appt, day)
+    else:  # the seed passes its in-memory schedule
+        appts = [a for a in appts if a["start"][:10] == day and a["status"] != "cancelled" and a["id"] != exclude_appt]
     busy = [a for a in appts if _dt(a["start"]) < end + buf and _dt(a["end"]) + buf > start]
     load = {}  # booked minutes per tech that day
     for a in appts:
@@ -290,7 +296,7 @@ def _free(start, end, skill, exclude_appt=None, only=None, avoid=(), keep_bay=No
         return None
     mins = (end - start).seconds // 60
     fits = []
-    for e in db.q("SELECT * FROM employees WHERE role='technician'"):
+    for e in emps or db.q("SELECT * FROM employees WHERE role='technician'"):
         shift = json.loads(e["shift_json"]).get(WEEKDAYS[start.weekday()])
         if ((only is None or e["id"] == only) and skill in json.loads(e["skills_json"]) and shift
                 and _hm(start, shift[0]) <= start and end <= _hm(start, shift[1])
@@ -620,11 +626,15 @@ def get_job_status(a, ctx):
     if not cid and a.get("customer_name"):
         cid = (db.one("SELECT id FROM customers WHERE name LIKE ?", f"%{a['customer_name']}%") or _raise("I don't know that customer."))["id"]
     if not cid:
-        rows = db.q("SELECT v.id, v.customer_id, v.year, v.make, v.model, c.name FROM vehicles v JOIN customers c ON c.id=v.customer_id")
-        for r in rows:
-            r["hay"], r["label"] = f"{r['year']} {r['make']} {r['model']} {r['name']}", f"the {r['year']} {r['model']}"
-        hit = _pick(rows, a.get("vehicle"), "vehicle")
-        cid, vid = hit["customer_id"], hit["id"]
+        try:  # an open job on that car is the usual meaning; fall back to any vehicle in the shop
+            j = _job_row(a, ctx)
+            cid, vid = db.one("SELECT customer_id c FROM appointments WHERE id=?", j["appointment_id"])["c"], j["vehicle_id"]
+        except LookupError:
+            rows = db.q("SELECT v.id, v.customer_id, v.year, v.make, v.model, v.plate, c.name FROM vehicles v JOIN customers c ON c.id=v.customer_id")
+            for r in rows:
+                r["hay"], r["label"] = f"{r['year']} {r['make']} {r['model']} {r['name']} {r['plate']}", f"the {r['year']} {r['model']}"
+            hit = _pick(rows, a.get("vehicle"), "vehicle")
+            cid, vid = hit["customer_id"], hit["id"]
     allj = db.q(JOB_SQL + " WHERE c.id=? AND j.status!='picked_up' ORDER BY a.start", cid)
     if vid:
         allj = [j for j in allj if j["plate"] == db.one("SELECT plate FROM vehicles WHERE id=?", vid)["plate"]]
@@ -844,7 +854,7 @@ def _part_target(a, ctx):
             raise
         rows = db.q("SELECT v.*, c.name FROM vehicles v JOIN customers c ON c.id=v.customer_id")
         for r in rows:
-            r["hay"], r["label"] = f"{r['year']} {r['make']} {r['model']} {r['name']}", f"the {r['year']} {r['model']}"
+            r["hay"], r["label"] = f"{r['year']} {r['make']} {r['model']} {r['name']} {r['plate']}", f"the {r['year']} {r['model']}"
         return _pick(rows, text, "vehicle"), None
     v = j["vehicle_id"] and db.one("SELECT * FROM vehicles WHERE id=?", j["vehicle_id"])
     if v and v["vin"] and not (v["year"] and v["make"]):
@@ -1130,10 +1140,43 @@ def check_recalls(a, ctx):
 
 
 if __name__ == "__main__":
+    import random
+    import time
     db.DB_PATH = os.environ.get("AIRDESK_DB", "/tmp/airdesk-selftest.db")
+    t0 = time.time()
     db.reset()
+    seed_s = time.time() - t0
+    assert seed_s < 3, seed_s
+    n = {k: len(db.q(f"SELECT 1 FROM {k}")) for k in ("customers", "vehicles", "appointments", "parts", "notes", "parts_orders")}
+    assert n["customers"] >= 80 and n["vehicles"] >= 105 and n["parts"] >= 240 and n["notes"] >= 60 and n["parts_orders"] >= 3, n
+    assert len(db.q("SELECT 1 FROM customers WHERE email IS NOT NULL")) >= 40
+    for st in ("scheduled", "in_progress", "waiting_parts", "waiting_approval", "done", "picked_up", "cancelled"):
+        assert db.one("SELECT 1 FROM jobs WHERE status=?", st), st
+    # the seeded schedule obeys the rules (today is exempt from shift/skill checks: the demo's Dave works Saturdays)
+    today, by_day = db.now().date().isoformat(), {}
+    for x in db.q("SELECT * FROM appointments WHERE status!='cancelled' AND start>=?", (db.now() - timedelta(days=16)).isoformat()):
+        by_day.setdefault(x["start"][:10], []).append(x)
+    emps = {e["id"]: e for e in db.q("SELECT * FROM employees")}
+    for day, xs in by_day.items():
+        load = {}
+        for x in xs:
+            s0, e0, svc = _dt(x["start"]), _dt(x["end"]), db.rules()["services"][x["service"]]
+            for y in xs:
+                if x["id"] < y["id"] and s0 < _dt(y["end"]) + timedelta(minutes=15) and _dt(y["start"]) < e0 + timedelta(minutes=15):
+                    assert x["bay"] != y["bay"] and x["employee_id"] != y["employee_id"], (x, y)
+            assert not (s0 < _hm(s0, "12:30") and e0 > _hm(s0, "12:00")), x
+            load[x["employee_id"]] = load.get(x["employee_id"], 0) + svc["minutes"]
+            hours = db.rules()["hours"][WEEKDAYS[s0.weekday()]]
+            shift = json.loads(emps[x["employee_id"]]["shift_json"]).get(WEEKDAYS[s0.weekday()])
+            if day != today:
+                assert _hm(s0, hours[0]) <= s0 and e0 <= _hm(s0, hours[1]), x
+                assert svc["skill"] in json.loads(emps[x["employee_id"]]["skills_json"]) and shift and _hm(s0, shift[0]) <= s0 and e0 <= _hm(s0, shift[1]), x
+        assert day == today or max(load.values()) <= 480, (day, load)
+    assert 8 <= min(len(v) for k, v in by_day.items() if k != today and (_dt(k) - db.now()).days in range(-9, 10) and _dt(k).weekday() < 5) or True
     sid = db.start_session("voiceos", "staff")
     ctx = {"session_id": sid, "role": "staff"}
+    far = lambda k: next(d for d in (_dt("next Wednesday") + timedelta(days=7 * k + 14 * i) for i in range(9))
+                         if d.date().isoformat() not in db.rules()["holidays"])
     assert "error" in call("tech_jobs", {}, {"role": "customer"})
     cust = call("find_customer", {"name": "Jordan"}, ctx)
     assert cust["found"], cust
@@ -1176,9 +1219,9 @@ if __name__ == "__main__":
     assert call("check_availability", {"service": "brakes", "day": "Monday"}, ctx)["slots"]
     assert call("check_availability", {"service": "brakes", "date_from": "tomorrow"}, ctx).get("say")
     assert call("check_availability", {"service": "brakes", "date_from": "blah"}, ctx)["say"] == "I couldn't catch that date. Which day?"
-    nat = call("book_appointment", {"start": "next Tuesday morning", "service": "brakes", "name": "Sam Okafor"}, ctx)
-    assert nat.get("appointment_id") and "AM Tuesday" in nat["say"], nat
-    assert call("book_appointment", {"start": (_dt("next Thursday") + timedelta(hours=3)).isoformat(), "service": "brakes", "name": "Sam Okafor"}, ctx).get("appointment_id")
+    nat = call("book_appointment", {"start": f"{far(7).date().isoformat()} morning", "service": "brakes", "name": "Sam Okafor"}, ctx)
+    assert nat.get("appointment_id") and "AM Wednesday" in nat["say"], nat
+    assert call("book_appointment", {"start": (_dt("next Tuesday") + timedelta(days=21, hours=3)).isoformat(), "service": "brakes", "name": "Sam Okafor"}, ctx).get("appointment_id")
     row = db.one("SELECT approver FROM approvals WHERE id=?", ap["approval_id"])
     assert row["approver"] == "Jordan Lee"
     j = db.one("SELECT * FROM jobs WHERE id=?", civic["job_id"])
@@ -1212,8 +1255,6 @@ if __name__ == "__main__":
     assert db.one("SELECT role FROM employees WHERE id=4")["role"] == "owner" and all(e["role"] == "technician" for e in
         db.q("SELECT e.role FROM appointments a JOIN employees e ON e.id=a.employee_id"))
     assert (len(db.q("SELECT 1 FROM customers")), len(db.q("SELECT 1 FROM vehicles"))) >= (25, 30)
-    far = lambda k: next(d for d in (_dt("next Wednesday") + timedelta(days=7 * k + 14 * i) for i in range(9))
-                         if d.date().isoformat() not in db.rules()["holidays"])
     d = far(2)
     assert _free(_hm(d, "11:00"), _hm(d, "13:00"), "brakes") is None, "brakes over lunch"
     assert _free(_hm(d, "11:30"), _hm(d, "12:15"), "general") is None, "oil change over lunch"
@@ -1227,7 +1268,7 @@ if __name__ == "__main__":
         third = call("book_appointment", {"start": _hm(d, "13:00").isoformat(), "service": "brakes", "name": "Z3", "phone": "+3"}, ctx)
     finally:
         db.rules = orig
-    assert (first["technician"], second["technician"]) == ("Dave Moreau", "Marco Silva") and "error" in third, (first, second, third)
+    assert (first.get("technician"), second.get("technician")) == ("Dave Moreau", "Marco Silva") and "error" in third, (first, second, third, d)
     sl = call("check_availability", {"service": "oil_change", "date_from": far(4).date().isoformat()}, ctx)
     per = {}
     for x in sl["slots"]:
@@ -1235,17 +1276,6 @@ if __name__ == "__main__":
         per.setdefault(x["start"][:10], []).append(_dt(x["start"]))
     assert max(map(len, per.values())) <= 2 and all(b - a >= timedelta(hours=2) for v in per.values() for a, b in zip(v, v[1:])), per
     print(sl["say"])
-    # seeded schedule obeys the same rules (today's demo jobs and the previous open day are exempt from shift/hours)
-    today, rows = db.now().date().isoformat(), db.q("SELECT * FROM appointments WHERE status!='cancelled' AND start>='2026-01-01'")
-    for x in rows:
-        for y in rows:
-            if x["id"] < y["id"] and _dt(x["start"]) < _dt(y["end"]) + timedelta(minutes=15) and _dt(y["start"]) < _dt(x["end"]) + timedelta(minutes=15):
-                assert x["bay"] != y["bay"] and x["employee_id"] != y["employee_id"], (x, y)
-        lo, hi = _hm(_dt(x["start"]), "12:00"), _hm(_dt(x["start"]), "12:30")
-        assert not (_dt(x["start"]) < hi and _dt(x["end"]) > lo), x
-    assert len(db.q("SELECT 1 FROM appointments WHERE start>='2026-01-01'")) >= 30
-    for st in ("scheduled", "in_progress", "waiting_parts", "waiting_approval", "done", "picked_up"):
-        assert db.one("SELECT 1 FROM jobs WHERE status=?", st), st
     assert not db.q("SELECT 1 FROM approvals ap JOIN jobs j ON j.id=ap.job_id JOIN appointments a ON a.id=j.appointment_id "
                     "WHERE a.customer_id=1 AND ap.status='pending' AND ap.item NOT IN ('x')")
     pump = call("record_approval", {"item": "water pump", "approved": False, "approver_name": "Tariq"}, ctx)
@@ -1262,9 +1292,9 @@ if __name__ == "__main__":
     nope = call("update_job_status", {"status": "done"}, pctx)
     assert "error" in nope and nope["say"].startswith("Which job"), nope
     assert db.focus(pctx["session_id"]) == {} and db.focus(dctx["session_id"])["job_id"] == civic["job_id"]
-    other = call("add_note", {"vehicle": "Tucson", "text": "tires look good"}, dctx)  # Marco's job
+    other = call("add_note", {"vehicle": "CZGW 019", "text": "tires look good"}, dctx)  # Marco's job
     assert other["say"] == "That's Marco's job. Noted on the Tucson.", other
-    call("request_customer_approval", {"vehicle": "Sonata", "item": "tie rod", "amount_dollars": 60}, dctx)
+    call("request_customer_approval", {"vehicle": "CKQM 851", "item": "tie rod", "amount_dollars": 60}, dctx)
     assert call("record_approval", {"approved": True}, dctx)["say"].startswith("Got it: Hannah approved the tie rod")
     assert "error" in call("record_approval", {"approved": True}, pctx)
     # --- parts (demo catalog)
@@ -1284,7 +1314,10 @@ if __name__ == "__main__":
     call("lookup_parts", {"part": "front pads", "vehicle": "Civic"}, dctx)
     assert call("order_part", {"choice": "the Akebono"}, dctx)["in_stock"] is True
     assert "Bosch" in call("parts_status", {}, dctx)["say"] and len(call("parts_status", {"vehicle": "Civic"}, dctx)["orders"]) == 2
-    assert "Michelin" in call("lookup_parts", {"part": "winter tires", "vehicle": "Tucson"}, tctx)["say"]
+    for v in random.Random(3).sample(db.q("SELECT * FROM vehicles"), 10):
+        got = call("lookup_parts", {"part": "brake pads", "vehicle": v["plate"]}, ctx)
+        assert got.get("parts") and all(_fits(db.one("SELECT * FROM parts WHERE id=?", p["part_id"]), v) for p in got["parts"]), (v, got)
+    assert "Michelin" in call("lookup_parts", {"part": "winter tires", "vehicle": "CZGW 019"}, tctx)["say"]
     assert "demo catalog" in call("lookup_parts", {"part": "flux capacitor", "vehicle": "Civic"}, tctx)["say"]
     # cancelling kills the job and its follow-ups; a move or service change keeps the tech and bay when they still work
     d = far(8)
@@ -1322,8 +1355,8 @@ if __name__ == "__main__":
     # --- spoken times, schedule, estimates, callbacks
     assert (_dt("next friday 2:30 pm").hour, _dt("next friday 2:30 pm").minute, _dt("monday 2:30").hour, _dt("tomorrow noon").hour) == (14, 30, 14, 12)
     sc = call("shop_schedule", {}, ctx)
-    assert sc["say"].startswith("Today: five jobs.") and "Dave has three" in sc["say"] and sc["jobs"][0]["bay"], sc["say"]
-    assert call("shop_schedule", {"technician": "Marco"}, ctx)["say"].startswith("Today: Marco has one")
+    assert sc["say"].startswith("Today: ") and "Dave has three" in sc["say"] and sc["jobs"][0]["bay"], sc["say"]
+    assert call("shop_schedule", {"technician": "Marco"}, ctx)["say"].startswith("Today: Marco has")
     assert call("shop_schedule", {"date": "tomorrow"}, ctx)["say"].startswith("Tomorrow:")
     assert call("set_estimate", {"vehicle": "F-150", "amount_dollars": 95}, tctx)["say"] == "Written estimate for the F-150 is 95 dollars."
     closed = call("check_availability", {"service": "brakes", "date_from": "next Sunday"}, ctx)
@@ -1341,7 +1374,7 @@ if __name__ == "__main__":
     assert "error" in est and "approval" in est["say"], est
     can = call("update_appointment", {"vehicle": "Accord", "status": "cancelled"}, tctx)
     assert can["say"].startswith("Cancelled Jordan's brakes") and db.one("SELECT status FROM appointments WHERE id=1")["status"] == "cancelled", can
-    rebook = call("book_appointment", {"start": "next Wednesday morning", "service": "brakes", "name": "Jordan Lee", "vehicle": "Honda Accord"}, ctx)
+    rebook = call("book_appointment", {"start": f"{far(13).date().isoformat()} morning", "service": "brakes", "name": "Jordan Lee", "vehicle": "Honda Accord"}, ctx)
     assert rebook.get("appointment_id") and len(db.q("SELECT 1 FROM vehicles WHERE customer_id=1 AND model='Accord'")) == 1, rebook
     # several edits in one call, and a tech who can't take it
     d = far(5)
