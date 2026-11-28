@@ -1,0 +1,12 @@
+[project]
+name = "airdesk"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+  "fastapi==0.165.0",
+  "uvicorn[standard]",
+  "python-dotenv",
+]
+
+[tool.uv]
+package = false

@@ -1,0 +1,4 @@
+airdesk.example.ca {
+	# the app does its own PIN login; the VoiceOS bridge authenticates with X-Airdesk-Key
+	reverse_proxy 127.0.0.1:8000
+}

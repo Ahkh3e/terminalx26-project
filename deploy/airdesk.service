@@ -1,0 +1,12 @@
+[Unit]
+Description=Airdesk front desk
+After=network.target
+
+[Service]
+WorkingDirectory=/opt/airdesk
+EnvironmentFile=/opt/airdesk/.env
+ExecStart=/root/.local/bin/uv run uvicorn app:app --host ${AIRDESK_HOST} --port ${AIRDESK_PORT}
+Restart=always
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,965 @@
+{
+  "schemaVersion": 1,
+  "id": "ca.airdesk.frontdesk",
+  "version": "0.1.0",
+  "name": "Airdesk Shop Copilot",
+  "summary": "Voice copilot for repair shops: approvals that hold up under Ontario's 10% rule, callbacks that chase themselves, and shop memory.",
+  "description": "Talk to your shop. Book against real bay and technician availability, get extra work approved with the estimate-vs-revised total checked against Ontario's 10% rule, hear spoken callback reminders, search past repair notes, and decode VINs with NHTSA recalls.",
+  "categories": [
+    "productivity",
+    "business"
+  ],
+  "publisher": {
+    "id": "airdesk",
+    "name": "Airdesk"
+  },
+  "runtime": {
+    "kind": "local-mcp",
+    "command": "node",
+    "args": [
+      "server.ts"
+    ]
+  },
+  "permissions": [
+    {
+      "kind": "network",
+      "domains": [
+        "localhost",
+        "127.0.0.1"
+      ]
+    },
+    {
+      "kind": "notify"
+    }
+  ],
+  "preferences": [
+    {
+      "name": "AIRDESK_URL",
+      "title": "Shop backend URL",
+      "type": "text",
+      "required": true,
+      "default": "http://localhost:8000"
+    },
+    {
+      "name": "AIRDESK_API_KEY",
+      "title": "Shop backend key",
+      "type": "password"
+    },
+    {
+      "name": "EMPLOYEE_ID",
+      "title": "Who uses this computer",
+      "type": "select",
+      "default": "",
+      "options": [
+        {
+          "label": "Front desk",
+          "value": ""
+        },
+        {
+          "label": "Dave Moreau (tech)",
+          "value": "1"
+        },
+        {
+          "label": "Priya Nair (tech)",
+          "value": "2"
+        },
+        {
+          "label": "Marco Silva (tech)",
+          "value": "3"
+        }
+      ]
+    }
+  ],
+  "tools": [
+    {
+      "name": "check_availability",
+      "title": "Check availability",
+      "description": "Look up open times: 'what's open Friday?', 'any brakes slot Monday morning?', 'anything at 2 PM?', 'when can we fit an oil change?'. Pass the day words as the user said them (date_from='Friday'), plus time or part_of_day if given; one day means that day only. If that day is full or the shop is closed, the reply says so and gives the next real opening. Offer two slots out loud. You do NOT need this before book_appointment or update_appointment; they take natural times like 'Monday 2 PM' themselves.\nSpeak the `say` field to the user.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "service": {
+            "type": "string",
+            "enum": [
+              "oil_change",
+              "brakes",
+              "tires",
+              "diagnostic",
+              "safety"
+            ]
+          },
+          "date_from": {
+            "type": "string",
+            "description": "YYYY-MM-DD or a spoken day like Monday, tomorrow; default: the next 7 days"
+          },
+          "day": {
+            "type": "string",
+            "description": "Same as date_from"
+          },
+          "time": {
+            "type": "string",
+            "description": "Earliest time on that day, e.g. '2 PM' or '2:30'"
+          },
+          "date_to": {
+            "type": "string",
+            "description": "YYYY-MM-DD, only for a multi-day search"
+          },
+          "part_of_day": {
+            "type": "string",
+            "enum": [
+              "any",
+              "morning",
+              "afternoon"
+            ]
+          },
+          "utterance": {
+            "type": "string",
+            "description": "The user's exact words that led to this call, verbatim. Always fill this."
+          }
+        },
+        "required": [
+          "service"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "find_customer",
+      "title": "Find customer",
+      "description": "Look up a customer, their cars and upcoming visits by name or phone: 'who is Jordan Lee?', 'what does Sam drive?', 'when is Priya's brother coming in?'. Read-only. Other tools take names directly, so you rarely need this first. Phone defaults to the caller.\nSpeak the `say` field to the user.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "phone": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "utterance": {
+            "type": "string",
+            "description": "The user's exact words that led to this call, verbatim. Always fill this."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "book_appointment",
+      "title": "Book appointment",
+      "description": "Create a NEW appointment: 'book Jordan Lee for brakes Monday morning', 'put Sam in for an oil change Friday at 2'. Pass start as the user's words ('Monday morning', 'Friday 2 PM') or an ISO start; the first open slot that day is booked. Leave start out for 'book that' right after being offered a time. NOT for changing, moving, cancelling or swapping the car on an existing booking: that is update_appointment. Pass name for an existing or new customer; concern is optional, use the user's words if given. Ask permission for a reminder call before setting consent_reminder.\nSpeak the `say` field to the user.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "start": {
+            "type": "string"
+          },
+          "service": {
+            "type": "string",
+            "enum": [
+              "oil_change",
+              "brakes",
+              "tires",
+              "diagnostic",
+              "safety"
+            ]
+          },
+          "concern": {
+            "type": "string",
+            "description": "The customer's words: symptoms, noises, when it happens. Optional"
+          },
+          "customer_id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "vehicle_id": {
+            "type": "integer"
+          },
+          "vehicle": {
+            "type": "string",
+            "description": "e.g. 2018 Honda Civic"
+          },
+          "dropoff_type": {
+            "type": "string",
+            "enum": [
+              "drop_off",
+              "wait",
+              "loaner"
+            ]
+          },
+          "consent_reminder": {
+            "type": "boolean"
+          },
+          "utterance": {
+            "type": "string",
+            "description": "The user's exact words that led to this call, verbatim. Always fill this."
+          }
+        },
+        "required": [
+          "service"
+        ],
+        "additionalProperties": false
+      },
+      "confirmation": {
+        "schemaVersion": 1,
+        "root": {
+          "type": "card",
+          "title": "Book appointment",
+          "children": [
+            {
+              "type": "textField",
+              "bind": "{{name}}",
+              "label": "Customer"
+            },
+            {
+              "type": "textField",
+              "bind": "{{vehicle}}",
+              "label": "Vehicle"
+            },
+            {
+              "type": "textField",
+              "bind": "{{concern}}",
+              "label": "Concern"
+            },
+            {
+              "type": "textField",
+              "bind": "{{start}}",
+              "label": "When"
+            }
+          ],
+          "footer": [
+            {
+              "type": "actions",
+              "items": [
+                {
+                  "label": "Cancel",
+                  "role": "cancel"
+                },
+                {
+                  "label": "Book it",
+                  "role": "confirm",
+                  "color": "accent"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "update_appointment",
+      "title": "Update appointment",
+      "description": "Use for ANY change to an existing booking or job: change/swap the vehicle ('change the Civic to a Honda Accord': vehicle=Civic, new_vehicle=Honda Accord), change the service, move/reschedule ('push Jordan to Friday 2 PM': new_start), reassign to another tech, edit the concern, cancel, confirm. Find the booking by vehicle and/or customer_name (and day); no ids needed. Several changes can go in one call. To cancel and rebook as a different car, just pass new_vehicle (and new_start); don't cancel first. Never use take_message for these. When the user is still talking about the same job ('mark it done', 'add a note to that', 'she approved it'), leave the vehicle, name and ids out.\nSpeak the `say` field to the user.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "appointment_id": {
+            "type": "integer"
+          },
+          "vehicle": {
+            "type": "string",
+            "description": "The car as it is booked now, e.g. Civic (finds the booking)"
+          },
+          "customer_name": {
+            "type": "string"
+          },
+          "day": {
+            "type": "string",
+            "description": "Which day the booking is, if needed to tell two apart"
+          },
+          "new_vehicle": {
+            "type": "string",
+            "description": "e.g. Honda Accord or 2020 Honda Accord; one of the customer's cars, or a new one"
+          },
+          "service": {
+            "type": "string",
+            "enum": [
+              "oil_change",
+              "brakes",
+              "tires",
+              "diagnostic",
+              "safety"
+            ]
+          },
+          "concern": {
+            "type": "string"
+          },
+          "technician": {
+            "type": "string",
+            "description": "Reassign to this tech, e.g. Marco"
+          },
+          "new_start": {
+            "type": "string",
+            "description": "New day/time as spoken, e.g. 'Friday 2 PM', or an ISO start"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "confirmed",
+              "cancelled"
+            ]
+          },
+          "utterance": {
+            "type": "string",
+            "description": "The user's exact words that led to this call, verbatim. Always fill this."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "get_job_status",
+      "title": "Get job status",
+      "description": "Read-only: where a customer's car is at, with notes and approvals approved or waiting. Use for 'how's Jordan's car?', 'is the Civic ready?', 'is the Civic waiting on anything?'. Pass customer_name or vehicle; no id needed. To change anything use update_job_status (progress) or update_appointment (booking). When the user is still talking about the same job ('mark it done', 'add a note to that', 'she approved it'), leave the vehicle, name and ids out.\nSpeak the `say` field to the user.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "customer_id": {
+            "type": "integer"
+          },
+          "customer_name": {
+            "type": "string"
+          },
+          "vehicle": {
+            "type": "string",
+            "description": "e.g. Civic"
+          },
+          "utterance": {
+            "type": "string",
+            "description": "The user's exact words that led to this call, verbatim. Always fill this."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "tech_jobs",
+      "title": "Tech jobs",
+      "description": "A technician's plan for a day: jobs in order with bay, vehicle, plate, concern, status and notes. Use for 'what's on my plan today?', 'what's next?', 'what do I have tomorrow?'. Defaults to the signed-in technician. For the whole shop or another tech's day use shop_schedule.\nSpeak the `say` field to the user.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "description": "YYYY-MM-DD, default today"
+          },
+          "employee_id": {
+            "type": "integer"
+          },
+          "utterance": {
+            "type": "string",
+            "description": "The user's exact words that led to this call, verbatim. Always fill this."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "update_job_status",
+      "title": "Update job status",
+      "description": "Shop-floor progress only: 'started the Civic' (in_progress), 'waiting on parts for the F-150' (waiting_parts, parts_eta if given), 'the Civic is done' (done), 'picked up' (picked_up). Say which car with vehicle ('Civic'). NOT for cancelling, moving, swapping the car or reassigning (update_appointment), nor for prices (set_estimate). When the user is still talking about the same job ('mark it done', 'add a note to that', 'she approved it'), leave the vehicle, name and ids out.\nSpeak the `say` field to the user.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "vehicle": {
+            "type": "string",
+            "description": "e.g. Civic, F-150, or customer name; today's jobs"
+          },
+          "job_id": {
+            "type": "integer"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "scheduled",
+              "in_progress",
+              "waiting_parts",
+              "waiting_approval",
+              "done",
+              "picked_up",
+              "cancelled"
+            ]
+          },
+          "parts_eta": {
+            "type": "string"
+          },
+          "utterance": {
+            "type": "string",
+            "description": "The user's exact words that led to this call, verbatim. Always fill this."
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "add_note",
+      "title": "Add note",
+      "description": "Save a note on a job in the speaker's words: findings, measurements, codes, fixes ('note on the Civic: rotors at 22mm'). These notes feed search_notes later, so keep specifics. Say which car with vehicle ('Civic'), matched against today's jobs. When the user is still talking about the same job ('mark it done', 'add a note to that', 'she approved it'), leave the vehicle, name and ids out.\nSpeak the `say` field to the user.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "vehicle": {
+            "type": "string",
+            "description": "e.g. Civic, F-150, or customer name; today's jobs"
+          },
+          "job_id": {
+            "type": "integer"
+          },
+          "text": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string",
+            "description": "Same as text"
+          },
+          "notes": {
+            "type": "string",
+            "description": "Same as text"
+          },
+          "message": {
+            "type": "string",
+            "description": "Same as text"
+          },
+          "utterance": {
+            "type": "string",
+            "description": "The user's exact words that led to this call, verbatim. Always fill this."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "request_customer_approval",
+      "title": "Request customer approval",
+      "description": "Tech found EXTRA work beyond the estimate that needs the customer's OK: 'the Civic needs front rotors, 180 bucks, get approval'. Not for setting the original quote (set_estimate). Pass vehicle ('Civic'; matched against today's jobs), item and amount_dollars; no ids needed. Checks the new total against the written estimate (Ontario 10% rule) and returns next_step: do it, i.e. set the VoiceOS reminder it describes. Work must not start until approved. When the user is still talking about the same job ('mark it done', 'add a note to that', 'she approved it'), leave the vehicle, name and ids out.\nSpeak the `say` field to the user.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "vehicle": {
+            "type": "string",
+            "description": "e.g. Civic, F-150, or customer name; today's jobs"
+          },
+          "job_id": {
+            "type": "integer"
+          },
+          "item": {
+            "type": "string"
+          },
+          "amount_dollars": {
+            "type": "number"
+          },
+          "utterance": {
+            "type": "string",
+            "description": "The user's exact words that led to this call, verbatim. Always fill this."
+          }
+        },
+        "required": [
+          "item",
+          "amount_dollars"
+        ],
+        "additionalProperties": false
+      },
+      "confirmation": {
+        "schemaVersion": 1,
+        "root": {
+          "type": "card",
+          "title": "Ask customer to approve",
+          "children": [
+            {
+              "type": "textField",
+              "bind": "{{item}}",
+              "label": "Work"
+            },
+            {
+              "type": "textField",
+              "bind": "{{amount_dollars}}",
+              "label": "Amount ($)"
+            }
+          ],
+          "footer": [
+            {
+              "type": "actions",
+              "items": [
+                {
+                  "label": "Cancel",
+                  "role": "cancel"
+                },
+                {
+                  "label": "Send for approval",
+                  "role": "confirm",
+                  "color": "accent"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "record_approval",
+      "title": "Record approval",
+      "description": "Record the customer's yes or no on extra work: 'Jordan Lee approved the rotors', 'the Civic owner said no'. Pass approved plus the item the user named ('rotors'), and customer_name or vehicle if heard; they are matched against pending approvals, and with several matches the most recent one is used. approval_id (from request_customer_approval or get_job_status pending_approvals) is optional; never ask the user for it. When the user is still talking about the same job ('mark it done', 'add a note to that', 'she approved it'), leave the vehicle, name and ids out.\nSpeak the `say` field to the user.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "approval_id": {
+            "type": "integer"
+          },
+          "item": {
+            "type": "string",
+            "description": "The work approved, e.g. rotors"
+          },
+          "customer_name": {
+            "type": "string"
+          },
+          "vehicle": {
+            "type": "string"
+          },
+          "approved": {
+            "type": "boolean"
+          },
+          "approver_name": {
+            "type": "string",
+            "description": "Who said yes; defaults to customer_name"
+          },
+          "utterance": {
+            "type": "string",
+            "description": "The user's exact words that led to this call, verbatim. Always fill this."
+          }
+        },
+        "required": [
+          "approved"
+        ],
+        "additionalProperties": false
+      },
+      "confirmation": {
+        "schemaVersion": 1,
+        "root": {
+          "type": "card",
+          "title": "Record customer decision",
+          "children": [
+            {
+              "type": "textField",
+              "bind": "{{approver_name}}",
+              "label": "Approved by"
+            }
+          ],
+          "footer": [
+            {
+              "type": "actions",
+              "items": [
+                {
+                  "label": "Cancel",
+                  "role": "cancel"
+                },
+                {
+                  "label": "Record",
+                  "role": "confirm",
+                  "color": "accent"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "take_message",
+      "title": "Take message",
+      "description": "Last resort, only when no other tool fits: 'tell the front desk to call Sam back', 'leave a note for the owner'. Takes a message for a human to call back. NEVER use it to change, cancel or move a booking, swap a car, set an estimate, or update a job: those have their own tools.\nSpeak the `say` field to the user.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "callback_phone": {
+            "type": "string"
+          },
+          "utterance": {
+            "type": "string",
+            "description": "The user's exact words that led to this call, verbatim. Always fill this."
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "add_dnc",
+      "title": "Add dnc",
+      "description": "Someone asks not to be called again ('stop calling me', 'take Sam off the call list'). Adds the number to the do-not-call list immediately.\nSpeak the `say` field to the user.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "phone": {
+            "type": "string"
+          },
+          "utterance": {
+            "type": "string",
+            "description": "The user's exact words that led to this call, verbatim. Always fill this."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "confirmation": {
+        "schemaVersion": 1,
+        "root": {
+          "type": "card",
+          "title": "Add to do-not-call",
+          "children": [
+            {
+              "type": "textField",
+              "bind": "{{phone}}",
+              "label": "Phone"
+            }
+          ],
+          "footer": [
+            {
+              "type": "actions",
+              "items": [
+                {
+                  "label": "Cancel",
+                  "role": "cancel"
+                },
+                {
+                  "label": "Add",
+                  "role": "confirm",
+                  "color": "accent"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "search_notes",
+      "title": "Search notes",
+      "description": "Search the shop's past repair notes ('shop memory'): symptoms, trouble codes, vehicles. Use for 'anyone seen a P0301 on a 2014 Escape?', 'what fixed the Prius noise last time?'. Put code, year and model in query.\nSpeak the `say` field to the user.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "e.g. 'P0301 2014 Escape misfire'"
+          },
+          "utterance": {
+            "type": "string",
+            "description": "The user's exact words that led to this call, verbatim. Always fill this."
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "decode_vin",
+      "title": "Decode vin",
+      "description": "Decode a VIN into year, make, model, trim and engine (NHTSA): 'what's this VIN?'. Pass vehicle_id to save it on the vehicle.\nSpeak the `say` field to the user.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "vin": {
+            "type": "string"
+          },
+          "vehicle_id": {
+            "type": "integer"
+          },
+          "utterance": {
+            "type": "string",
+            "description": "The user's exact words that led to this call, verbatim. Always fill this."
+          }
+        },
+        "required": [
+          "vin"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "check_recalls",
+      "title": "Check recalls",
+      "description": "Check open safety recalls (NHTSA): 'run recalls on the Escape'. Pass vehicle with whatever was said ('Escape', '2014 Escape') to match a vehicle in the shop; if several match, the reply asks which, so add the year. Or pass year, make and model for any car.\nSpeak the `say` field to the user.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "vehicle": {
+            "type": "string",
+            "description": "e.g. Escape or 2014 Escape"
+          },
+          "vehicle_id": {
+            "type": "integer"
+          },
+          "year": {
+            "type": "integer"
+          },
+          "make": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "utterance": {
+            "type": "string",
+            "description": "The user's exact words that led to this call, verbatim. Always fill this."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "set_estimate",
+      "title": "Set estimate",
+      "description": "Set the WRITTEN ESTIMATE (the original quote the customer was given) for a job: 'estimate for the Accord is 450', 'quote the Civic 380'. Only works before any extra-work approval exists on the job; extra work found later goes through request_customer_approval. Pass vehicle or customer_name; no id needed. When the user is still talking about the same job ('mark it done', 'add a note to that', 'she approved it'), leave the vehicle, name and ids out.\nSpeak the `say` field to the user.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "vehicle": {
+            "type": "string"
+          },
+          "customer_name": {
+            "type": "string"
+          },
+          "job_id": {
+            "type": "integer"
+          },
+          "amount_dollars": {
+            "type": "number"
+          },
+          "utterance": {
+            "type": "string",
+            "description": "The user's exact words that led to this call, verbatim. Always fill this."
+          }
+        },
+        "required": [
+          "amount_dollars"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "list_followups",
+      "title": "List followups",
+      "description": "List the callbacks waiting on staff: 'any callbacks?', 'who do I need to call?', 'what's waiting on a customer?'. Read-only. kind can narrow it to approval, reminder or message.\nSpeak the `say` field to the user.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "approval",
+              "reminder",
+              "message"
+            ]
+          },
+          "utterance": {
+            "type": "string",
+            "description": "The user's exact words that led to this call, verbatim. Always fill this."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "complete_followup",
+      "title": "Complete followup",
+      "description": "Close out a callback: 'I called Jordan' or 'done with Sam's message' (action=called or done), 'remind me in ten minutes' (action=snooze, minutes). Pass customer_name; with only one callback waiting it needs nothing else. Use list_followups first if unsure what is waiting.\nSpeak the `say` field to the user.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "customer_name": {
+            "type": "string"
+          },
+          "followup_id": {
+            "type": "integer"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "called",
+              "snooze",
+              "done"
+            ]
+          },
+          "minutes": {
+            "type": "integer"
+          },
+          "utterance": {
+            "type": "string",
+            "description": "The user's exact words that led to this call, verbatim. Always fill this."
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "shop_schedule",
+      "title": "Shop schedule",
+      "description": "The whole shop's schedule for a day: 'what's on tomorrow?', 'who's working Friday?', 'what's Marco got today?', 'are we busy Saturday?'. Read-only. date as spoken (default today); technician narrows it to one tech. For your own plan use my_plan.\nSpeak the `say` field to the user.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string"
+          },
+          "technician": {
+            "type": "string",
+            "description": "e.g. Marco"
+          },
+          "utterance": {
+            "type": "string",
+            "description": "The user's exact words that led to this call, verbatim. Always fill this."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "lookup_parts",
+      "title": "Lookup parts",
+      "description": "Look up parts that FIT a car: 'what front pads fit the Civic?', 'find a coil pack for the Escape', 'winter tires for the Tucson'. Pass part as the user said it plus vehicle. Returns up to 3, in stock first then cheapest. Read-only; to buy one use order_part. Demo catalog: part numbers, prices and suppliers are illustrative. Pass vehicle or customer_name; leave them out when still talking about the same job. When the user is still talking about the same job ('mark it done', 'add a note to that', 'she approved it'), leave the vehicle, name and ids out.\nSpeak the `say` field to the user.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "part": {
+            "type": "string",
+            "description": "e.g. front pads, oil filter, coil pack"
+          },
+          "vehicle": {
+            "type": "string"
+          },
+          "customer_name": {
+            "type": "string"
+          },
+          "job_id": {
+            "type": "integer"
+          },
+          "utterance": {
+            "type": "string",
+            "description": "The user's exact words that led to this call, verbatim. Always fill this."
+          }
+        },
+        "required": [
+          "part"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "order_part",
+      "title": "Order part",
+      "description": "Order a part for a job: 'order the first one', 'order the Akebono', 'get two of those for the Civic'. Pass choice as the user said it (first, second, a brand, or a part number) or part_id; qty defaults to 1. Sets the job to waiting on parts when it is not in stock and notes who ordered it. Demo catalog: part numbers, prices and suppliers are illustrative. Pass vehicle or customer_name; leave them out when still talking about the same job. When the user is still talking about the same job ('mark it done', 'add a note to that', 'she approved it'), leave the vehicle, name and ids out.\nSpeak the `say` field to the user.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "choice": {
+            "type": "string",
+            "description": "first, second, third, a brand like Akebono, or a part number"
+          },
+          "part_id": {
+            "type": "integer"
+          },
+          "part_number": {
+            "type": "string"
+          },
+          "qty": {
+            "type": "integer"
+          },
+          "vehicle": {
+            "type": "string"
+          },
+          "customer_name": {
+            "type": "string"
+          },
+          "job_id": {
+            "type": "integer"
+          },
+          "utterance": {
+            "type": "string",
+            "description": "The user's exact words that led to this call, verbatim. Always fill this."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "parts_status",
+      "title": "Parts status",
+      "description": "Where a job's parts orders stand: 'did the pads come in?', 'what did we order for the Civic?'. Read-only. Demo catalog: part numbers, prices and suppliers are illustrative. Pass vehicle or customer_name; leave them out when still talking about the same job. When the user is still talking about the same job ('mark it done', 'add a note to that', 'she approved it'), leave the vehicle, name and ids out.\nSpeak the `say` field to the user.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "vehicle": {
+            "type": "string"
+          },
+          "customer_name": {
+            "type": "string"
+          },
+          "job_id": {
+            "type": "integer"
+          },
+          "utterance": {
+            "type": "string",
+            "description": "The user's exact words that led to this call, verbatim. Always fill this."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "asr": {
+    "vocabulary": [
+      "Northside",
+      "Civic",
+      "F-150",
+      "rotors",
+      "calipers",
+      "brake pads",
+      "bay",
+      "Dave",
+      "Priya",
+      "oil change",
+      "safety inspection",
+      "check engine",
+      "Jordan Lee",
+      "Accord",
+      "Marco",
+      "Akebono",
+      "Bosch",
+      "Michelin",
+      "Escape",
+      "Prius",
+      "P0301",
+      "coil pack",
+      "VIN",
+      "recalls"
+    ]
+  }
+}

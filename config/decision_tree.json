@@ -1,0 +1,30 @@
+{
+  "id": "voiceos", "label": "VoiceOS request",
+  "children": [
+    {"id": "front_desk", "label": "Front desk", "children": [
+      {"id": "new_booking", "label": "Book a job", "tools": ["find_customer", "check_availability", "book_appointment"]},
+      {"id": "reschedule", "label": "Change, move or cancel a booking", "tools": ["update_appointment"]},
+      {"id": "set_estimate", "label": "Set the written estimate", "tools": ["set_estimate"]},
+      {"id": "callbacks", "label": "Callbacks waiting", "tools": ["list_followups", "complete_followup"]},
+      {"id": "parts", "label": "Parts lookup and ordering", "tools": ["lookup_parts", "order_part", "parts_status"]},
+      {"id": "shop_schedule", "label": "Shop schedule", "tools": ["shop_schedule"]},
+      {"id": "job_status", "label": "Where's the car at?", "tools": ["find_customer", "get_job_status"]},
+      {"id": "message", "label": "Take a message", "tools": ["take_message"]},
+      {"id": "opt_out", "label": "Stop calling this customer", "tools": ["add_dnc"]},
+      {"id": "record_approval", "label": "Record customer's approval", "tools": ["record_approval"]}
+    ]},
+    {"id": "technician", "label": "Technician", "children": [
+      {"id": "my_plan", "label": "What's my plan?", "tools": ["tech_jobs"]},
+      {"id": "update_job", "label": "Update job status", "tools": ["update_job_status"]},
+      {"id": "add_note", "label": "Add a note", "tools": ["add_note"]},
+      {"id": "needs_approval", "label": "Needs customer approval", "tools": ["request_customer_approval"]},
+      {"id": "parts", "label": "Parts lookup and ordering", "tools": ["lookup_parts", "order_part", "parts_status"]},
+      {"id": "shop_memory", "label": "Has anyone seen this before?", "tools": ["search_notes"]},
+      {"id": "vin_recalls", "label": "VIN decode and recalls", "tools": ["decode_vin", "check_recalls"]}
+    ]},
+    {"id": "reminder", "label": "Spoken reminder", "children": [
+      {"id": "called", "label": "I called", "tools": []},
+      {"id": "snooze", "label": "Snooze 15m", "tools": []}
+    ]}
+  ]
+}

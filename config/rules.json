@@ -1,0 +1,103 @@
+{
+  "shop": {
+    "name": "Northside Auto Repair",
+    "phone": "+1-416-555-0100",
+    "timezone": "America/Toronto",
+    "province": "ON"
+  },
+  "hours": {
+    "mon": [
+      "08:00",
+      "18:00"
+    ],
+    "tue": [
+      "08:00",
+      "18:00"
+    ],
+    "wed": [
+      "08:00",
+      "18:00"
+    ],
+    "thu": [
+      "08:00",
+      "18:00"
+    ],
+    "fri": [
+      "08:00",
+      "18:00"
+    ],
+    "sat": [
+      "09:00",
+      "14:00"
+    ],
+    "sun": null
+  },
+  "bays": 3,
+  "lunch": [
+    "12:00",
+    "12:30"
+  ],
+  "preferred_bays": {
+    "Dave Moreau": [1, 2],
+    "Marco Silva": [2, 3]
+  },
+  "slot_step_min": 30,
+  "lead_time_min": 60,
+  "buffer_min": 15,
+  "services": {
+    "oil_change": {
+      "label": "Oil change",
+      "minutes": 45,
+      "skill": "general"
+    },
+    "brakes": {
+      "label": "Brake inspection and repair",
+      "minutes": 120,
+      "skill": "brakes"
+    },
+    "tires": {
+      "label": "Tire swap or rotation",
+      "minutes": 60,
+      "skill": "general"
+    },
+    "diagnostic": {
+      "label": "Check engine / diagnostic",
+      "minutes": 60,
+      "skill": "diagnostics"
+    },
+    "safety": {
+      "label": "Ontario safety inspection",
+      "minutes": 90,
+      "skill": "safety_cert"
+    }
+  },
+  "holidays": [
+    "2026-12-25",
+    "2026-12-26",
+    "2027-01-01",
+    "2027-02-15",
+    "2027-03-26",
+    "2027-05-24",
+    "2027-07-01"
+  ],
+  "followups": {
+    "reminder_hours_before": 24,
+    "approval_callback_minutes": 1
+  },
+  "calling_windows": {
+    "weekday": [
+      "09:00",
+      "21:30"
+    ],
+    "weekend": [
+      "10:00",
+      "18:00"
+    ]
+  },
+  "esa": {
+    "max_daily_hours": 8,
+    "min_daily_rest_hours": 11
+  },
+  "estimate_overage_pct": 10,
+  "transcript_retention_days": 90
+}

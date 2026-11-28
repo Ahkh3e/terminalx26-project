@@ -1,0 +1,7 @@
+__pycache__/
+*.db
+*.db-*
+.env
+.venv/
+voiceos/node_modules/
+.taste-skill/
